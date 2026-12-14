@@ -1,17 +1,50 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:dart_application/main.dart';
-import 'package:dart_application/screens/home/home_dashboard.dart';
-import 'package:dart_application/theme/app_theme.dart';
+import 'package:dart_application/app/destinations.dart';
+import 'package:dart_application/features/projects/data/prototype_project_store.dart';
+import 'package:dart_application/features/projects/application/project_documentation_providers.dart';
+import 'package:dart_application/features/projects/domain/project_media_store.dart';
+import 'package:dart_application/models/project.dart';
+import 'package:dart_application/widgets/onboarding/onboarding_template.dart';
 import 'package:dart_application/widgets/project_card.dart';
 
-Widget _dashboardApp() =>
-    MaterialApp(theme: AppTheme.light, home: const HomeDashboard());
+import 'support/test_app.dart';
+
+Widget _dashboardApp({
+  void Function(PrototypeProjectStore)? arrangeProjects,
+  PickProjectImage? pickImage,
+}) => testApp(
+  initialLocation: AppRoute.home.path,
+  signedIn: true,
+  arrangeProjects: arrangeProjects,
+  pickImage: pickImage,
+);
+
+Project _projectFixture({
+  required String id,
+  required String title,
+  required String category,
+  required List<String> materials,
+}) => Project(
+  id: id,
+  title: title,
+  description: 'Use everyday materials to build a reusable project.',
+  category: category,
+  materials: materials,
+  tools: const [],
+  steps: const [],
+  difficulty: 'Easy',
+  estimatedTime: '30 min',
+  icon: Icons.recycling_rounded,
+  iconBackground: Colors.white,
+);
 
 Future<void> _pumpUpcycleApp(WidgetTester tester) async {
-  await tester.pumpWidget(const UpcycleApp());
-  await tester.pump(const Duration(milliseconds: 450));
+  await tester.pumpWidget(testApp());
+  await tester.pump(const Duration(milliseconds: 1100));
   await tester.pumpAndSettle();
 }
 
@@ -24,28 +57,28 @@ void main() {
   testWidgets('splash shows the brand and transitions to onboarding', (
     tester,
   ) async {
-    await tester.pumpWidget(const UpcycleApp());
+    await tester.pumpWidget(testApp());
 
     expect(find.text('Upcycle Project Tracker'), findsOneWidget);
     expect(find.byIcon(Icons.recycling_rounded), findsOneWidget);
-    expect(find.text('Create less waste.\nMake more wonder.'), findsNothing);
+    expect(find.text('Discover Creative Ideas'), findsNothing);
 
-    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 1100));
     await tester.pumpAndSettle();
-    expect(find.text('Create less waste.\nMake more wonder.'), findsOneWidget);
+    expect(find.text('Discover Creative Ideas'), findsOneWidget);
   });
 
   testWidgets('onboarding Next and Get Started reach login', (tester) async {
     await _pumpUpcycleApp(tester);
 
-    expect(find.text('Create less waste.\nMake more wonder.'), findsOneWidget);
+    expect(find.text('Discover Creative Ideas'), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    expect(find.text('Discover creative ideas'), findsOneWidget);
+    expect(find.text('Create and Share Together'), findsOneWidget);
 
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    expect(find.text('Small changes, shared together'), findsOneWidget);
+    expect(find.text('Track Your Progress'), findsOneWidget);
 
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
@@ -53,7 +86,78 @@ void main() {
 
     await tester.tap(find.byTooltip('Back to introduction'));
     await tester.pumpAndSettle();
-    expect(find.text('Small changes, shared together'), findsOneWidget);
+    expect(find.text('Track Your Progress'), findsOneWidget);
+  });
+
+  testWidgets('all onboarding pages fill and clip to a phone viewport', (
+    tester,
+  ) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+
+    await tester.pumpWidget(testApp(initialLocation: AppRoute.onboarding.path));
+    await tester.pumpAndSettle();
+
+    final pageViewFinder = find.byType(PageView);
+    final pageView = tester.widget<PageView>(pageViewFinder);
+    final viewport = tester.getRect(pageViewFinder);
+    final illustrationSizes = <Size>[];
+    expect(pageView.controller?.viewportFraction, 1.0);
+    expect(pageView.clipBehavior, Clip.hardEdge);
+
+    void verifyPage(String title, String description, String imageAsset) {
+      final page = find.ancestor(
+        of: find.text(title),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(page, findsOneWidget);
+      expect(tester.getSize(page).width, viewport.width);
+      final frame = find.descendant(
+        of: page,
+        matching: find.byType(OnboardingIllustrationFrame),
+      );
+      expect(frame, findsOneWidget);
+      illustrationSizes.add(tester.getSize(frame));
+      expect(tester.getRect(frame).left, viewport.left);
+      final image = find.descendant(of: frame, matching: find.byType(Image));
+      expect(image, findsOneWidget);
+      final imageWidget = tester.widget<Image>(image);
+      expect(imageWidget.fit, BoxFit.contain);
+      expect((imageWidget.image as AssetImage).assetName, imageAsset);
+
+      for (final text in [find.text(title), find.text(description)]) {
+        final textRect = tester.getRect(text);
+        expect(textRect.left, greaterThanOrEqualTo(viewport.left));
+        expect(textRect.right, lessThanOrEqualTo(viewport.right));
+      }
+      final exception = tester.takeException();
+      expect(exception, isNull, reason: exception?.toString());
+    }
+
+    verifyPage(
+      'Discover Creative Ideas',
+      'Explore everyday materials and find inspiring upcycling projects.',
+      'assets/images/onboarding/onboarding_1_discover_upcycling.png',
+    );
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    verifyPage(
+      'Create and Share Together',
+      'Turn reusable materials into something useful and share your creations with the community.',
+      'assets/images/onboarding/onboarding_2_create_share.png',
+    );
+
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    verifyPage(
+      'Track Your Progress',
+      'Follow your projects from start to finish and celebrate every sustainable creation.',
+      'assets/images/onboarding/onboarding_3_track_progress.png',
+    );
+    expect(illustrationSizes[1], illustrationSizes.first);
+    expect(illustrationSizes[2], illustrationSizes.first);
   });
 
   testWidgets('login form displays validation messages', (tester) async {
@@ -78,20 +182,20 @@ void main() {
     expect(find.text('Use at least 6 characters.'), findsOneWidget);
   });
 
-  testWidgets('default demo credentials are displayed and authenticate', (
-    tester,
-  ) async {
+  testWidgets('credentials stay obscured and sign in succeeds', (tester) async {
     await _pumpUpcycleApp(tester);
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Email: demo@upcycle.app'), findsOneWidget);
-    expect(find.text('Password: upcycle123'), findsOneWidget);
-    await tester.tap(find.text('Use demo account'));
+    expect(find.textContaining(fixturePassword), findsNothing);
+    expect(find.byTooltip('Show password'), findsNothing);
+    expect(tester.widget<EditableText>(_formEditor(1)).obscureText, isTrue);
+    await tester.enterText(_formEditor(0), fixtureEmail);
+    await tester.enterText(_formEditor(1), fixturePassword);
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Login'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'Login'));
     await tester.pumpAndSettle();
-    expect(find.text('Hello, creator 👋'), findsOneWidget);
+    expect(find.text('Hello, Demo User!'), findsOneWidget);
   });
 
   testWidgets('registration validates details and opens the dashboard', (
@@ -111,7 +215,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Enter your name.'), findsOneWidget);
     expect(find.text('Enter your email.'), findsOneWidget);
-    expect(find.text('Use at least 6 characters.'), findsOneWidget);
+    expect(find.text('Enter your password.'), findsOneWidget);
     expect(find.text('Confirm your password.'), findsOneWidget);
     expect(
       find.text('Please accept the Terms and Conditions.'),
@@ -121,7 +225,7 @@ void main() {
     final fields = find.byType(EditableText);
     await tester.enterText(fields.at(0), 'Demo User');
     await tester.enterText(fields.at(1), 'demo@example.com');
-    await tester.enterText(fields.at(2), 'secret123');
+    await tester.enterText(fields.at(2), 'short');
     await tester.enterText(fields.at(3), 'different123');
     await tester.tap(find.text('I agree to the Terms and Conditions'));
     await tester.ensureVisible(
@@ -129,15 +233,17 @@ void main() {
     );
     await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
     await tester.pumpAndSettle();
+    expect(find.text('Use at least 6 characters.'), findsOneWidget);
     expect(find.text('Passwords do not match.'), findsOneWidget);
 
+    await tester.enterText(fields.at(2), 'secret123');
     await tester.enterText(fields.at(3), 'secret123');
     await tester.ensureVisible(
       find.widgetWithText(ElevatedButton, 'Create account'),
     );
     await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
     await tester.pumpAndSettle();
-    expect(find.text('Hello, creator 👋'), findsOneWidget);
+    expect(find.text('Hello, Demo User!'), findsOneWidget);
   });
 
   testWidgets('gallery opens a tutorial and a recreation draft', (
@@ -203,18 +309,32 @@ void main() {
   testWidgets('create project validates and adds it to the gallery', (
     tester,
   ) async {
-    await tester.pumpWidget(_dashboardApp());
+    await tester.pumpWidget(
+      _dashboardApp(
+        pickImage: () async => ProjectImage.fromBytes(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGPQTfN7tS6TAYiBLAApKgXFCJ8ZRAAAAABJRU5ErkJggg==',
+          ),
+        ),
+        arrangeProjects: (store) => store.addRecreationDraft(
+          _projectFixture(
+            id: 'existing-draft',
+            title: 'Existing planter draft',
+            category: 'Garden',
+            materials: const ['Tin can'],
+          ),
+        ),
+      ),
+    );
 
     await tester.tap(find.byTooltip('Create project'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add a project image'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Image selection will be available in a later stage.'),
-      findsOneWidget,
-    );
-    await tester.pump(const Duration(seconds: 5));
+    expect(find.bySemanticsLabel('Selected project image'), findsOneWidget);
+    await tester.tap(find.text('Remove selected image'));
     await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Selected project image'), findsNothing);
     await tester.tap(find.text('Save project'));
     await tester.pumpAndSettle();
 
@@ -323,7 +443,28 @@ void main() {
   testWidgets('gallery search and category filters update the results', (
     tester,
   ) async {
-    await tester.pumpWidget(_dashboardApp());
+    await tester.pumpWidget(
+      _dashboardApp(
+        arrangeProjects: (store) {
+          store.updateExistingProject(
+            _projectFixture(
+              id: 'tin-can-planter',
+              title: 'Tin Can Planter Updated',
+              category: 'Garden',
+              materials: const ['Tin can', 'Potting mix'],
+            ),
+          );
+          store.addCommunityProject(
+            _projectFixture(
+              id: 'magazine-desk-tray',
+              title: 'Magazine Desk Tray',
+              category: 'Other',
+              materials: const ['Magazines'],
+            ),
+          );
+        },
+      ),
+    );
     await tester.tap(find.text('Explore'));
     await tester.pumpAndSettle();
 
@@ -416,7 +557,7 @@ void main() {
             'Explore' => 'Ideas to make and share',
             'My Projects' => 'Keep your upcycling ideas moving.',
             'Profile' => 'Your activity',
-            _ => 'Hello, creator 👋',
+            _ => 'Hello, Demo User!',
           }),
           findsOneWidget,
         );
@@ -441,7 +582,8 @@ void main() {
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Use demo account'));
+    await tester.enterText(_formEditor(0), fixtureEmail);
+    await tester.enterText(_formEditor(1), fixturePassword);
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Login'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'Login'));
     await tester.pumpAndSettle();
@@ -460,7 +602,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Create less waste.\nMake more wonder.'), findsOneWidget);
+    expect(find.text('Discover Creative Ideas'), findsOneWidget);
   });
 
   testWidgets('account details edit profile and delete back to login', (
@@ -480,7 +622,8 @@ void main() {
     expect(find.text('Account details'), findsOneWidget);
     expect(find.text('Demo User'), findsWidgets);
     expect(find.text('Email'), findsOneWidget);
-    expect(find.text('Community Creator'), findsOneWidget);
+    expect(find.text('Community member'), findsOneWidget);
+    expect(find.text('Email verified'), findsNothing);
 
     await tester.tap(find.text('Edit profile'));
     await tester.pumpAndSettle();

@@ -1,61 +1,90 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../data/demo_account.dart';
-import '../../data/sample_projects.dart';
+import '../../app/destinations.dart';
+import '../../features/auth/application/session_controller.dart';
+import '../../features/auth/domain/session_repository.dart';
+import '../../features/projects/application/project_providers.dart';
 import '../../models/project.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/project_card.dart';
-import 'account_details_screen.dart';
-import '../project/project_details_screen.dart';
 
 class UserProfileScreen extends StatelessWidget {
-  const UserProfileScreen({required this.onLogout, super.key});
-
-  final VoidCallback onLogout;
+  const UserProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
-      body: UserProfileContent(onLogout: onLogout),
+      body: const UserProfileContent(),
     );
   }
 }
 
-class UserProfileContent extends StatefulWidget {
-  const UserProfileContent({required this.onLogout, super.key});
-
-  final VoidCallback onLogout;
+class UserProfileContent extends ConsumerStatefulWidget {
+  const UserProfileContent({super.key});
 
   @override
-  State<UserProfileContent> createState() => _UserProfileContentState();
+  ConsumerState<UserProfileContent> createState() => _UserProfileContentState();
 }
 
-class _UserProfileContentState extends State<UserProfileContent> {
+class _UserProfileContentState extends ConsumerState<UserProfileContent> {
   bool _emailUpdates = true;
   bool _projectReminders = false;
 
-  Future<void> _openProject(Project project) async {
-    await Navigator.push<bool>(
-      context,
-      MaterialPageRoute<bool>(
-        builder: (_) => ProjectDetailsScreen(project: project),
-      ),
+  void _openProject(Project project) {
+    context.pushNamed(
+      AppRoute.projectDetails.name,
+      pathParameters: {'projectId': project.id},
     );
   }
 
   void _openAccountDetails() {
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute<void>(builder: (_) => const AccountDetailsScreen()),
+    context.pushNamed(AppRoute.accountDetails.name);
+  }
+
+  Future<void> _confirmLogout() async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('You can sign in again at any time.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
     );
+    if (shouldLogout != true || !mounted) return;
+    final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(authActionsProvider.notifier).signOut();
+      router.goNamed(AppRoute.onboarding.name);
+    } on AuthFailure catch (failure) {
+      if (messenger.mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(failure.message)));
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: profileRevision,
-      builder: (context, _, _) {
+    final signingOut = ref.watch(authActionsProvider);
+    final prototype = ref.watch(prototypeIdentityProvider);
+    final store = ref.watch(projectStoreProvider);
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final myProjects = store.myProjects;
+        final userContributions = store.contributions;
         final completedCount = myProjects
             .where((project) => project.status == ProjectStatus.completed)
             .length;
@@ -155,29 +184,33 @@ class _UserProfileContentState extends State<UserProfileContent> {
                             trailing: const Icon(Icons.chevron_right_rounded),
                             onTap: _openAccountDetails,
                           ),
-                          const Divider(height: 1, indent: 16, endIndent: 16),
-                          SwitchListTile.adaptive(
-                            secondary: const Icon(Icons.email_outlined),
-                            title: const Text('Email updates'),
-                            value: _emailUpdates,
-                            onChanged: (value) =>
-                                setState(() => _emailUpdates = value),
-                          ),
-                          const Divider(height: 1, indent: 16, endIndent: 16),
-                          SwitchListTile.adaptive(
-                            secondary: const Icon(Icons.notifications_outlined),
-                            title: const Text('Project reminders'),
-                            value: _projectReminders,
-                            onChanged: (value) =>
-                                setState(() => _projectReminders = value),
-                          ),
+                          if (prototype) ...[
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            SwitchListTile.adaptive(
+                              secondary: const Icon(Icons.email_outlined),
+                              title: const Text('Email updates'),
+                              value: _emailUpdates,
+                              onChanged: (value) =>
+                                  setState(() => _emailUpdates = value),
+                            ),
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            SwitchListTile.adaptive(
+                              secondary: const Icon(
+                                Icons.notifications_outlined,
+                              ),
+                              title: const Text('Project reminders'),
+                              value: _projectReminders,
+                              onChanged: (value) =>
+                                  setState(() => _projectReminders = value),
+                            ),
+                          ],
                         ],
                       ),
                     ),
                   ),
                   const SizedBox(height: 20),
                   OutlinedButton.icon(
-                    onPressed: widget.onLogout,
+                    onPressed: signingOut ? null : _confirmLogout,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Theme.of(context).colorScheme.error,
                       side: BorderSide(
@@ -185,7 +218,7 @@ class _UserProfileContentState extends State<UserProfileContent> {
                       ),
                     ),
                     icon: const Icon(Icons.logout_rounded),
-                    label: const Text('Log out'),
+                    label: Text(signingOut ? 'Logging out…' : 'Log out'),
                   ),
                 ],
               ),
@@ -197,72 +230,89 @@ class _UserProfileContentState extends State<UserProfileContent> {
   }
 }
 
-class _ProfileHeader extends StatelessWidget {
+class _ProfileHeader extends ConsumerWidget {
   @override
-  Widget build(BuildContext context) {
-    final account = DemoAccountStore.instance;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(activeSessionProvider);
+    if (session == null) return const SizedBox.shrink();
+    if (ref.watch(prototypeIdentityProvider)) {
+      final demo = ref.watch(demoAccountProvider);
+      return ValueListenableBuilder<int>(
+        valueListenable: demo.revision,
+        builder: (context, _, _) => _header(context, demo.name),
+      );
+    }
+    return _header(
+      context,
+      session.profile?.displayName ?? session.displayName,
+      emailVerified: session.emailVerified,
+    );
+  }
 
-    return ValueListenableBuilder<int>(
-      valueListenable: account.revision,
-      builder: (context, _, _) {
-        final initials = account.name
-            .trim()
-            .split(RegExp(r'\s+'))
-            .where((part) => part.isNotEmpty)
-            .take(2)
-            .map((part) => part[0].toUpperCase())
-            .join();
+  Widget _header(
+    BuildContext context,
+    String name, {
+    bool emailVerified = false,
+  }) {
+    final initials = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part[0].toUpperCase())
+        .join();
 
-        return Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.outline),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.05),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.outline),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.05),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 34,
-                backgroundColor: AppColors.mint,
-                child: Text(
-                  initials.isEmpty ? 'U' : initials,
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
+        ],
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 34,
+            backgroundColor: AppColors.mint,
+            child: Text(
+              initials.isEmpty ? 'U' : initials,
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  communityMemberLabel,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                if (emailVerified) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Email verified',
+                    style: Theme.of(context).textTheme.labelMedium,
                   ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      account.name,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      account.role,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.verified_outlined, color: AppColors.secondary),
-            ],
+                ],
+              ],
+            ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }

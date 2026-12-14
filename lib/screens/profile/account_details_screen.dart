@@ -1,53 +1,100 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../data/demo_account.dart';
+import '../../app/destinations.dart';
+import '../../core/database/database_types.dart';
+import '../../features/auth/application/session_controller.dart';
+import '../../features/auth/data/demo_account.dart';
+import '../../features/auth/domain/auth_validation.dart';
+import '../../features/auth/domain/session_repository.dart';
+import '../../features/profile/application/account_profile_controller.dart';
+import '../../features/profile/domain/user_repository.dart';
 import '../../theme/app_theme.dart';
 import '../auth/login_screen.dart';
 
-class AccountDetailsScreen extends StatefulWidget {
+class AccountDetailsScreen extends ConsumerStatefulWidget {
   const AccountDetailsScreen({super.key});
 
   @override
-  State<AccountDetailsScreen> createState() => _AccountDetailsScreenState();
+  ConsumerState<AccountDetailsScreen> createState() =>
+      _AccountDetailsScreenState();
 }
 
-class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
+class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
+  final _bioController = TextEditingController();
   bool _isEditing = false;
 
-  DemoAccountStore get _account => DemoAccountStore.instance;
+  DemoAccountStore get _account => ref.read(demoAccountProvider);
 
-  @override
-  void initState() {
-    super.initState();
-    _loadProfile();
-  }
-
-  void _loadProfile() {
-    _nameController.text = _account.name;
-    _emailController.text = _account.email;
+  void _editProfile(AppSession session, DemoAccountStore? demo) {
+    _nameController.text = demo?.name ?? session.displayName;
+    _emailController.text = demo?.email ?? session.email;
+    _bioController.text = session.profile?.bio ?? '';
+    setState(() => _isEditing = true);
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _bioController.dispose();
     super.dispose();
   }
 
-  void _saveProfile() {
+  Future<void> _saveProfile(AppSession session, DemoAccountStore? demo) async {
     if (!_formKey.currentState!.validate()) return;
+    final displayName = _nameController.text.trim();
+    try {
+      if (demo != null) {
+        demo.updateProfile(name: displayName, email: _emailController.text);
+      } else {
+        await ref
+            .read(accountProfileControllerProvider.notifier)
+            .save(
+              session.accountId,
+              UserProfilePatch(
+                displayName: displayName,
+                bio: _bioController.text.trim(),
+              ),
+            );
+      }
+      if (!mounted ||
+          ref.read(activeSessionProvider)?.accountId != session.accountId) {
+        return;
+      }
+      setState(() => _isEditing = false);
+      _notice('Profile details saved.');
+    } on DatabaseFailure catch (failure) {
+      if (!mounted) return;
+      _notice(switch (failure.issue) {
+        DatabaseIssue.accountChanged ||
+        DatabaseIssue.unauthenticated => 'Your session changed. Sign in again.',
+        DatabaseIssue.permissionDenied => 'You can only edit your own profile.',
+        _ => 'The profile changes could not be confirmed. Try again.',
+      });
+    }
+  }
 
-    _account.updateProfile(
-      name: _nameController.text,
-      email: _emailController.text,
-    );
-    setState(() => _isEditing = false);
+  void _notice(String message) {
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Profile details saved.')));
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _requestPasswordReset(AppSession session) async {
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (_) => _PasswordResetDialog(accountId: session.accountId),
+    );
+    if (mounted &&
+        sent == true &&
+        ref.read(activeSessionProvider)?.accountId == session.accountId) {
+      _notice('A password reset link was requested.');
+    }
   }
 
   Future<void> _confirmDeleteAccount() async {
@@ -76,20 +123,57 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
 
     if (shouldDelete != true || !mounted) return;
 
+    final router = GoRouter.of(context);
     _account.deleteAccount();
-    Navigator.of(context).pushAndRemoveUntil<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => const LoginScreen(
-          message: 'Your account was deleted. Register to create a new one.',
-        ),
-      ),
-      (route) => false,
-    );
+    router.goNamed(AppRoute.login.name, extra: LoginMessage.accountDeleted);
+  }
+
+  Future<void> _verify(AppSession session, {required bool refresh}) async {
+    final actions = ref.read(authActionsProvider.notifier);
+    try {
+      final verified = await actions.run((repository) async {
+        if (refresh) return repository.checkEmailVerified(session.accountId);
+        await repository.sendVerification(session.accountId);
+        return false;
+      });
+      if (!mounted ||
+          verified == null ||
+          ref.read(activeSessionProvider)?.accountId != session.accountId) {
+        return;
+      }
+      if (verified) {
+        ref
+            .read(sessionControllerProvider.notifier)
+            .confirmEmailVerified(session.accountId);
+      }
+      final message = refresh
+          ? verified
+                ? 'Email verified.'
+                : 'Use the verification link, then check again.'
+          : 'Verification link requested. Open it to verify your email.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    } on AuthFailure catch (failure) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(failure.message)));
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final initials = _account.name
+    final session = ref.watch(activeSessionProvider);
+    if (session == null) return const SizedBox.shrink();
+    final demo = ref.watch(prototypeIdentityProvider) ? _account : null;
+    final name = demo?.name ?? session.displayName;
+    final email = demo?.email ?? session.email;
+    final verified = session.emailVerified;
+    final busy = ref.watch(authActionsProvider);
+    final saving = demo == null && ref.watch(accountProfileControllerProvider);
+    final initials = name
         .trim()
         .split(RegExp(r'\s+'))
         .where((part) => part.isNotEmpty)
@@ -101,7 +185,7 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
       appBar: AppBar(
         title: const Text('Account details'),
         leading: IconButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => AppRoute.profile.popOrGo(context),
           tooltip: 'Back to profile',
           icon: const Icon(Icons.arrow_back_rounded),
         ),
@@ -139,15 +223,9 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          _account.name,
+                          name,
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Manage the profile connected to your demo account.',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium,
                         ),
                       ],
                     ),
@@ -161,53 +239,55 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
                         children: [
                           TextFormField(
                             controller: _nameController,
+                            enabled: !saving,
                             textCapitalization: TextCapitalization.words,
                             textInputAction: TextInputAction.next,
                             decoration: const InputDecoration(
                               labelText: 'Full name',
                               prefixIcon: Icon(Icons.person_outline_rounded),
                             ),
-                            validator: (value) =>
-                                value == null || value.trim().isEmpty
-                                ? 'Enter your name.'
-                                : null,
+                            validator: AuthValidation.name,
                           ),
                           const SizedBox(height: 14),
-                          TextFormField(
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(
-                              labelText: 'Email',
-                              prefixIcon: Icon(Icons.email_outlined),
+                          if (demo != null)
+                            TextFormField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                labelText: 'Email',
+                                prefixIcon: Icon(Icons.email_outlined),
+                              ),
+                              validator: AuthValidation.email,
+                            )
+                          else
+                            TextFormField(
+                              controller: _bioController,
+                              enabled: !saving,
+                              maxLines: 3,
+                              decoration: const InputDecoration(
+                                labelText: 'Bio',
+                                alignLabelWithHint: true,
+                              ),
+                              validator: (value) =>
+                                  (value?.trim().runes.length ?? 0) > 1000
+                                  ? 'Use at most 1,000 characters.'
+                                  : null,
                             ),
-                            validator: (value) {
-                              final email = value?.trim() ?? '';
-                              if (email.isEmpty) return 'Enter your email.';
-                              if (!email.contains('@') ||
-                                  !email.contains('.')) {
-                                return 'Enter a valid email address.';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 14),
-                          _AccountInfoRow(
-                            icon: Icons.verified_user_outlined,
-                            label: 'Account role',
-                            value: _account.role,
-                          ),
                           const SizedBox(height: 20),
                           ElevatedButton.icon(
-                            onPressed: _saveProfile,
+                            onPressed: saving
+                                ? null
+                                : () => _saveProfile(session, demo),
                             icon: const Icon(Icons.check_rounded),
-                            label: const Text('Save profile'),
+                            label: Text(
+                              saving ? 'Saving profile…' : 'Save profile',
+                            ),
                           ),
                           const SizedBox(height: 8),
                           TextButton(
-                            onPressed: () {
-                              _loadProfile();
-                              setState(() => _isEditing = false);
-                            },
+                            onPressed: saving
+                                ? null
+                                : () => setState(() => _isEditing = false),
                             child: const Text('Cancel editing'),
                           ),
                         ],
@@ -217,45 +297,177 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
                     _AccountInfoRow(
                       icon: Icons.person_outline_rounded,
                       label: 'Full name',
-                      value: _account.name,
+                      value: name,
                     ),
                     const SizedBox(height: 12),
                     _AccountInfoRow(
                       icon: Icons.email_outlined,
                       label: 'Email',
-                      value: _account.email,
+                      value: email,
                     ),
-                    const SizedBox(height: 12),
-                    _AccountInfoRow(
-                      icon: Icons.verified_user_outlined,
-                      label: 'Account role',
-                      value: _account.role,
-                    ),
+                    if (demo != null) ...[
+                      const SizedBox(height: 12),
+                      const _AccountInfoRow(
+                        icon: Icons.person_outline_rounded,
+                        label: 'Account role',
+                        value: DemoAccountStore.accountRole,
+                      ),
+                    ],
+                    if (session.profile?.bio case final bio?
+                        when bio.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      _AccountInfoRow(
+                        icon: Icons.short_text_rounded,
+                        label: 'Bio',
+                        value: bio,
+                      ),
+                    ],
                     const SizedBox(height: 22),
                     OutlinedButton.icon(
-                      onPressed: () => setState(() => _isEditing = true),
+                      onPressed: busy || saving
+                          ? null
+                          : () => _editProfile(session, demo),
                       icon: const Icon(Icons.edit_outlined),
                       label: const Text('Edit profile'),
                     ),
-                  ],
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: _confirmDeleteAccount,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.error,
-                      side: BorderSide(
-                        color: Theme.of(context).colorScheme.error,
+                    if (demo == null) ...[
+                      const SizedBox(height: 14),
+                      _AccountInfoRow(
+                        icon: Icons.mark_email_read_outlined,
+                        label: 'Email verification',
+                        value: verified ? 'Verified' : 'Verification pending',
                       ),
+                      if (!verified) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          onPressed: busy
+                              ? null
+                              : () => _verify(session, refresh: false),
+                          child: const Text('Send verification link'),
+                        ),
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => _verify(session, refresh: true),
+                          child: const Text('Check verification'),
+                        ),
+                      ],
+                      if (email.isNotEmpty)
+                        OutlinedButton(
+                          onPressed: busy
+                              ? null
+                              : () => _requestPasswordReset(session),
+                          child: const Text('Send password reset link'),
+                        ),
+                      if (busy) const LinearProgressIndicator(),
+                      const SizedBox(height: 12),
+                      const _AccountInfoRow(
+                        icon: Icons.lock_outline_rounded,
+                        label: 'Account deletion',
+                        value:
+                            'Deletion requires an approved privacy and retention policy.',
+                      ),
+                    ],
+                  ],
+                  if (demo != null) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _confirmDeleteAccount,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Delete account'),
                     ),
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    label: const Text('Delete account'),
-                  ),
+                  ],
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PasswordResetDialog extends ConsumerStatefulWidget {
+  const _PasswordResetDialog({required this.accountId});
+
+  final String accountId;
+
+  @override
+  ConsumerState<_PasswordResetDialog> createState() =>
+      _PasswordResetDialogState();
+}
+
+class _PasswordResetDialogState extends ConsumerState<_PasswordResetDialog> {
+  final _form = GlobalKey<FormState>();
+  final _password = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirm() async {
+    if (ref.read(authActionsProvider) || !_form.currentState!.validate()) {
+      return;
+    }
+    final password = _password.text;
+    _password.clear();
+    setState(() => _error = null);
+    try {
+      final sent = await ref.read(authActionsProvider.notifier).run((
+        repo,
+      ) async {
+        await repo.sendAccountPasswordReset(widget.accountId, password);
+        return true;
+      });
+      if (mounted && sent == true) Navigator.of(context).pop(true);
+    } on AuthFailure catch (failure) {
+      if (mounted) setState(() => _error = failure.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = ref.watch(authActionsProvider);
+    return AlertDialog(
+      title: const Text('Confirm your password'),
+      scrollable: true,
+      content: Form(
+        key: _form,
+        child: TextFormField(
+          controller: _password,
+          enabled: !busy,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          autofillHints: const [AutofillHints.password],
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) => _confirm(),
+          validator: AuthValidation.password,
+          decoration: InputDecoration(
+            labelText: 'Current password',
+            errorText: _error,
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: busy ? null : _confirm,
+          child: Text(busy ? 'Confirming…' : 'Confirm and send'),
+        ),
+      ],
     );
   }
 }
@@ -289,11 +501,7 @@ class _AccountInfoRow extends StatelessWidget {
               children: [
                 Text(label, style: Theme.of(context).textTheme.bodySmall),
                 const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: Theme.of(context).textTheme.titleMedium,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                Text(value, style: Theme.of(context).textTheme.titleMedium),
               ],
             ),
           ),

@@ -1,73 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../data/sample_projects.dart';
+import '../../app/destinations.dart';
+import '../../features/auth/application/session_controller.dart';
+import '../../features/projects/application/project_providers.dart';
+import '../../features/projects/data/prototype_project_store.dart';
+import '../../layouts/page_gutter.dart';
 import '../../models/project.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/floating_pill_navigation_bar.dart';
 import '../../widgets/project_card.dart';
-import '../gallery/community_gallery_screen.dart';
-import '../my_projects/my_projects_screen.dart';
-import '../profile/user_profile_screen.dart';
-import '../project/create_edit_project_screen.dart';
 
-class HomeDashboard extends StatefulWidget {
-  const HomeDashboard({super.key});
+class HomeDashboard extends StatelessWidget {
+  const HomeDashboard({required this.navigationShell, super.key});
 
-  @override
-  State<HomeDashboard> createState() => _HomeDashboardState();
-}
-
-class _HomeDashboardState extends State<HomeDashboard> {
-  int _selectedIndex = 0;
-
-  void _openGallery() => setState(() => _selectedIndex = 1);
-
-  Future<void> _createProject() async {
-    final project = await Navigator.push<Project>(
-      context,
-      MaterialPageRoute<Project>(
-        builder: (_) => const CreateEditProjectScreen(),
-      ),
-    );
-
-    if (project == null || !mounted) return;
-
-    saveProject(project);
-    saveMyProject(project);
-    saveContribution(project);
-    setState(() {});
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Project added to the community gallery.')),
-    );
-  }
-
-  Future<void> _confirmLogout() async {
-    final shouldLogout = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Log out?'),
-        content: const Text('You can sign in again at any time.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
-    );
-
-    if (shouldLogout == true && mounted) {
-      Navigator.popUntil(context, (route) => route.isFirst);
-    }
-  }
+  final StatefulNavigationShell navigationShell;
 
   @override
   Widget build(BuildContext context) {
     const titles = ['Upcycle', 'Community Gallery', 'My Projects', 'Profile'];
+    final index = navigationShell.currentIndex;
 
     return Scaffold(
       appBar: AppBar(
@@ -77,7 +30,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                titles[_selectedIndex],
+                titles[index],
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -85,98 +38,128 @@ class _HomeDashboardState extends State<HomeDashboard> {
           ],
         ),
         automaticallyImplyLeading: false,
-        actions: _selectedIndex == 3
-            ? null
-            : [
-                IconButton(
-                  onPressed: _createProject,
-                  tooltip: 'Create project',
-                  icon: const Icon(Icons.add_circle_outline_rounded),
-                ),
-              ],
-      ),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: [
-          _HomeDashboardContent(onExplore: _openGallery),
-          const CommunityGalleryContent(),
-          const MyProjectsContent(),
-          UserProfileContent(onLogout: _confirmLogout),
+        actions: [
+          IconButton(
+            onPressed: () => context.pushNamed(AppRoute.workspaces.name),
+            tooltip: 'Switch workspace',
+            icon: const Icon(Icons.swap_horiz_rounded),
+          ),
+          if (index != 3)
+            IconButton(
+              onPressed: () => context.pushNamed(AppRoute.createProject.name),
+              tooltip: 'Create project',
+              icon: const Icon(Icons.add_circle_outline_rounded),
+            ),
         ],
       ),
+      body: navigationShell,
       bottomNavigationBar: FloatingPillNavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) =>
-            setState(() => _selectedIndex = index),
+        selectedIndex: index,
+        onDestinationSelected: (index) => navigationShell.goBranch(index),
       ),
     );
   }
 }
 
-class _HomeDashboardContent extends StatelessWidget {
-  const _HomeDashboardContent({required this.onExplore});
-
-  final VoidCallback onExplore;
+class HomeDashboardContent extends ConsumerWidget {
+  const HomeDashboardContent({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final featuredProjects = sampleProjects.take(3).toList();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.watch(projectStoreProvider);
+    final prototype = ref.watch(prototypeIdentityProvider);
+    final session = ref.watch(activeSessionProvider);
+    final demo = prototype ? ref.watch(demoAccountProvider) : null;
+    return ListenableBuilder(
+      listenable: Listenable.merge([store, demo?.revision]),
+      builder: (context, _) => _buildContent(
+        context,
+        store,
+        prototype,
+        (demo?.name ?? session?.profile?.displayName ?? session?.displayName)
+            ?.trim(),
+      ),
+    );
+  }
+
+  Widget _buildContent(
+    BuildContext context,
+    PrototypeProjectStore store,
+    bool prototype,
+    String? displayName,
+  ) {
+    void onExplore() => context.goNamed(AppRoute.explore.name);
+    final featuredProjects = store.gallery.take(3);
+    final myProjects = store.myProjects;
     final completedCount = myProjects
         .where((project) => project.status == ProjectStatus.completed)
         .length;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
+    return SafeArea(
+      top: false,
+      child: PageGutter(
+        maxWidth: AppSize.workspaceWidth,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(
+            top: AppSpacing.md,
+            bottom: AppSpacing.xl,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Hello, creator 👋',
+                displayName == null || displayName.isEmpty
+                    ? 'Hello!'
+                    : 'Hello, $displayName!',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpacing.xs),
               Text(
                 'What will you make today?',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: AppSpacing.lg),
               _InspirationBanner(onExplore: onExplore),
-              const SizedBox(height: 20),
-              Text(
-                'Your progress',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _ProgressCard(
-                      icon: Icons.lightbulb_outline_rounded,
-                      count: '${myProjects.length}',
-                      label: 'Projects tracked',
-                      color: AppColors.mint,
+              const SizedBox(height: AppSpacing.xl),
+              if (prototype) ...[
+                Text(
+                  'Your progress',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ProgressCard(
+                        icon: Icons.lightbulb_outline_rounded,
+                        count: '${myProjects.length}',
+                        label: 'Projects tracked',
+                        color: AppColors.mint,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _ProgressCard(
-                      icon: Icons.check_circle_outline_rounded,
-                      count: '$completedCount',
-                      label: 'Completed',
-                      color: const Color(0xFFFFF0D9),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: _ProgressCard(
+                        icon: Icons.check_circle_outline_rounded,
+                        count: '$completedCount',
+                        label: 'Completed',
+                        color: AppColors.warmSurface,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
+                  ],
+                ),
+              ] else
+                OutlinedButton.icon(
+                  onPressed: () => context.goNamed(AppRoute.projects.name),
+                  icon: const Icon(Icons.folder_outlined),
+                  label: const Text('View My Projects'),
+                ),
+              const SizedBox(height: AppSpacing.lg),
               Row(
                 children: [
                   Expanded(
                     child: Text(
-                      'Featured projects',
+                      prototype ? 'Featured projects' : 'Demo projects',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -186,22 +169,22 @@ class _HomeDashboardContent extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              SizedBox(
-                height: 160,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: featuredProjects.length,
-                  itemBuilder: (context, index) => SizedBox(
-                    width: 300,
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: ProjectCard(project: featuredProjects[index]),
-                    ),
-                  ),
+              const SizedBox(height: AppSpacing.xs),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  spacing: AppSpacing.md,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final project in featuredProjects)
+                      SizedBox(
+                        width: AppSize.featuredCardWidth,
+                        child: ProjectCard(project: project),
+                      ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.sm),
               _SustainabilityNote(onExplore: onExplore),
             ],
           ),
@@ -218,15 +201,17 @@ class _InspirationBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: AppRadius.dialog,
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.primary, Color(0xFF367451)],
+          colors: [AppColors.primary, AppColors.forestHighlight],
         ),
         boxShadow: [
           BoxShadow(
@@ -244,31 +229,35 @@ class _InspirationBanner extends StatelessWidget {
               children: [
                 Text(
                   'Give old things a new life',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(color: Colors.white),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: colors.onPrimary,
+                  ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   'Find a simple project and start creating.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.88),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onPrimary,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 TextButton.icon(
                   onPressed: onExplore,
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    padding: EdgeInsets.zero,
-                  ),
+                  style:
+                      TextButton.styleFrom(
+                        foregroundColor: colors.onPrimary,
+                        padding: EdgeInsets.zero,
+                      ).copyWith(
+                        side: AppInteraction.focusSide(colors.onPrimary),
+                        overlayColor: AppInteraction.overlay(colors.onPrimary),
+                      ),
                   icon: const Icon(Icons.explore_outlined, size: 18),
                   label: const Text('Explore ideas'),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.md),
           Container(
             width: 70,
             height: 70,
@@ -278,7 +267,7 @@ class _InspirationBanner extends StatelessWidget {
             ),
             child: const Icon(
               Icons.eco_rounded,
-              color: Color(0xFFDDEBDD),
+              color: AppColors.mint,
               size: 42,
             ),
           ),
@@ -304,11 +293,11 @@ class _ProgressCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.outline),
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+        border: Border.all(color: AppColors.outlineVariant),
         boxShadow: [
           BoxShadow(
             color: AppColors.primary.withValues(alpha: 0.04),
@@ -324,24 +313,17 @@ class _ProgressCard extends StatelessWidget {
             height: 42,
             decoration: BoxDecoration(
               color: color,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: AppRadius.input,
             ),
             child: Icon(icon, color: AppColors.primary, size: 23),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(count, style: Theme.of(context).textTheme.titleLarge),
-                Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: AppColors.mutedText),
-                ),
+                Text(label, style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
           ),
@@ -359,15 +341,15 @@ class _SustainabilityNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF3E2),
-        borderRadius: BorderRadius.circular(20),
+        color: AppColors.warmSurface,
+        borderRadius: AppRadius.card,
       ),
       child: Row(
         children: [
           const Icon(Icons.public_rounded, color: AppColors.primary, size: 26),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Text(
               'Small acts of reuse support responsible consumption.',

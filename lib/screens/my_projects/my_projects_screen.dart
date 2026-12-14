@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../data/sample_projects.dart';
+import '../../app/destinations.dart';
+import '../../features/auth/application/session_controller.dart';
+import '../../features/projects/application/project_providers.dart';
+import '../../layouts/page_gutter.dart';
 import '../../models/project.dart';
-import '../../theme/app_theme.dart';
+import '../../theme/app_tokens.dart';
+import '../../widgets/async_content.dart';
 import '../../widgets/project_card.dart';
-import '../project/project_details_screen.dart';
+import 'private_projects_content.dart';
 
 class MyProjectsScreen extends StatelessWidget {
   const MyProjectsScreen({super.key});
@@ -18,173 +24,148 @@ class MyProjectsScreen extends StatelessWidget {
   }
 }
 
-class MyProjectsContent extends StatefulWidget {
+class MyProjectsContent extends ConsumerWidget {
   const MyProjectsContent({super.key});
 
   @override
-  State<MyProjectsContent> createState() => _MyProjectsContentState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(prototypeIdentityProvider)) {
+      return const _PrototypeProjectsContent();
+    }
+    final accountId = ref.watch(activeSessionProvider)?.accountId;
+    if (accountId == null) return const SizedBox.shrink();
+    return PrivateProjectsContent(
+      key: ValueKey(accountId),
+      accountId: accountId,
+    );
+  }
 }
 
-class _MyProjectsContentState extends State<MyProjectsContent> {
+class _PrototypeProjectsContent extends ConsumerStatefulWidget {
+  const _PrototypeProjectsContent();
+
+  @override
+  ConsumerState<_PrototypeProjectsContent> createState() =>
+      _PrototypeProjectsContentState();
+}
+
+class _PrototypeProjectsContentState
+    extends ConsumerState<_PrototypeProjectsContent> {
   static const _filters = ['All', ...ProjectStatus.all];
   String _selectedFilter = 'All';
 
-  List<Project> _projectsForFilter() {
-    if (_selectedFilter == 'All') return List.of(myProjects);
+  List<Project> _projectsForFilter(List<Project> myProjects) {
+    if (_selectedFilter == 'All') return myProjects;
     return myProjects
         .where((project) => project.status == _selectedFilter)
         .toList();
   }
 
-  Future<void> _openProject(Project project) async {
-    await Navigator.push<bool>(
-      context,
-      MaterialPageRoute<bool>(
-        builder: (_) => ProjectDetailsScreen(project: project),
-      ),
+  void _openProject(Project project) {
+    context.pushNamed(
+      AppRoute.projectDetails.name,
+      pathParameters: {'projectId': project.id},
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: myProjectsRevision,
-      builder: (context, _, _) {
-        final projects = _projectsForFilter();
+    final textTheme = Theme.of(context).textTheme;
 
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Keep your upcycling ideas moving.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: 42,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _filters.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final filter = _filters[index];
-                        final selected = filter == _selectedFilter;
+    final store = ref.watch(projectStoreProvider);
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final projects = _projectsForFilter(store.myProjects);
 
-                        return ChoiceChip(
-                          label: Text(filter),
-                          selected: selected,
-                          showCheckmark: false,
-                          onSelected: (_) =>
-                              setState(() => _selectedFilter = filter),
-                          selectedColor: AppColors.primary,
-                          backgroundColor: Colors.white,
-                          side: BorderSide(
-                            color: selected
-                                ? AppColors.primary
-                                : AppColors.outline,
-                          ),
-                          labelStyle: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(
-                                color: selected ? Colors.white : AppColors.text,
-                              ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
+        return SafeArea(
+          top: false,
+          child: PageGutter(
+            maxWidth: AppSize.listWidth,
+            child: CustomScrollView(
+              primary: false,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          _selectedFilter == 'All'
-                              ? 'All your projects'
-                              : _selectedFilter,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                      ),
+                      const SizedBox(height: AppSpacing.md),
                       Text(
-                        '${projects.length} projects',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.mutedText,
+                        'Keep your upcycling ideas moving.',
+                        style: textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          spacing: AppSpacing.sm,
+                          children: [
+                            for (final filter in _filters)
+                              ChoiceChip(
+                                label: Text(filter),
+                                selected: filter == _selectedFilter,
+                                onSelected: (_) =>
+                                    setState(() => _selectedFilter = filter),
+                              ),
+                          ],
                         ),
                       ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.md,
+                        runSpacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            _selectedFilter == 'All'
+                                ? 'All your projects'
+                                : _selectedFilter,
+                            style: textTheme.titleLarge,
+                          ),
+                          Text(
+                            '${projects.length} projects',
+                            style: textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Expanded(
-                    child: projects.isEmpty
-                        ? _EmptyProjectsState(filter: _selectedFilter)
-                        : ListView.builder(
-                            padding: const EdgeInsets.only(top: 2, bottom: 8),
-                            itemCount: projects.length,
-                            itemBuilder: (context, index) {
-                              final project = projects[index];
-                              return ProjectCard(
-                                key: ValueKey(project.id),
-                                project: project,
-                                showStatus: true,
-                                onTap: () => _openProject(project),
-                                onStatusChanged: (status) =>
-                                    updateProjectStatus(project, status),
-                              );
-                            },
-                          ),
+                ),
+                if (projects.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: AsyncContent.empty(
+                        icon: Icons.folder_open_rounded,
+                        title: _selectedFilter == 'All'
+                            ? 'No projects yet'
+                            : 'No $_selectedFilter projects',
+                        message:
+                            'Create a project or recreate an idea from the gallery to see it here.',
+                      ),
+                    ),
+                  )
+                else
+                  SliverList.builder(
+                    itemCount: projects.length,
+                    itemBuilder: (context, index) {
+                      final project = projects[index];
+                      return ProjectCard(
+                        key: ValueKey(project.id),
+                        project: project,
+                        showStatus: true,
+                        onTap: () => _openProject(project),
+                        onStatusChanged: (status) =>
+                            store.updateProjectStatus(project, status),
+                      );
+                    },
                   ),
-                ],
-              ),
+              ],
             ),
           ),
         );
       },
-    );
-  }
-}
-
-class _EmptyProjectsState extends StatelessWidget {
-  const _EmptyProjectsState({required this.filter});
-
-  final String filter;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: AppColors.mint,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: const Icon(
-                Icons.folder_open_rounded,
-                color: AppColors.primary,
-                size: 34,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              filter == 'All' ? 'No projects yet' : 'No $filter projects',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Create a project or recreate an idea from the gallery to see it here.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

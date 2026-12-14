@@ -1,6 +1,9 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../layouts/page_gutter.dart';
+import '../theme/app_tokens.dart';
 
 class FloatingPillNavigationBar extends StatelessWidget {
   const FloatingPillNavigationBar({
@@ -33,85 +36,95 @@ class FloatingPillNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-      child: SizedBox(
-        height: 82,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: Container(
-              height: 72,
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(36),
-                border: Border.all(color: AppColors.outline),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.12),
-                    blurRadius: 20,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: List.generate(_destinations.length, (index) {
-                  final destination = _destinations[index];
-                  final selected = index == selectedIndex;
-
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Material(
-                        color: selected ? AppColors.mint : Colors.transparent,
-                        borderRadius: BorderRadius.circular(28),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => onDestinationSelected(index),
-                          child: SizedBox.expand(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  selected
-                                      ? destination.selected
-                                      : destination.icon,
-                                  size: 21,
-                                  color: selected
-                                      ? AppColors.primary
-                                      : AppColors.mutedText,
-                                ),
-                                const SizedBox(height: 2),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    destination.label,
-                                    maxLines: 1,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: selected
-                                              ? AppColors.primary
-                                              : AppColors.mutedText,
-                                          fontWeight: selected
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+      minimum: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: PageGutter(
+        maxWidth: AppSize.navigationWidth,
+        child: Material(
+          color: colors.surface,
+          elevation: AppElevation.overlay,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadius.pill,
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            child: Row(
+              children: [
+                for (var index = 0; index < _destinations.length; index++)
+                  Expanded(
+                    child: _PillDestination(
+                      label: _destinations[index].label,
+                      icon: selectedIndex == index
+                          ? _destinations[index].selected
+                          : _destinations[index].icon,
+                      selected: selectedIndex == index,
+                      onPressed: () => onDestinationSelected(index),
                     ),
-                  );
-                }),
-              ),
+                  ),
+              ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PillDestination extends StatelessWidget {
+  const _PillDestination({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return MergeSemantics(
+      child: Semantics(
+        role: SemanticsRole.tab,
+        selected: selected,
+        child: TextButton(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(AppSize.tapTarget, 0),
+            foregroundColor: selected
+                ? colors.primary
+                : colors.onSurfaceVariant,
+            backgroundColor: selected ? colors.primaryContainer : null,
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            shape: const StadiumBorder(),
+            textStyle: theme.textTheme.labelMedium,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: AppSize.icon),
+              Text(label, textAlign: TextAlign.center),
+              const SizedBox(height: AppSpacing.xs),
+              SizedBox(
+                width: AppSpacing.lg,
+                height: AppSpacing.xs,
+                child: selected
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.primary,
+                          borderRadius: AppRadius.pill,
+                        ),
+                      )
+                    : null,
+              ),
+            ],
           ),
         ),
       ),

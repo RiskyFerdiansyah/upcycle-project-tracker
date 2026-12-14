@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../models/project.dart';
+import '../../../models/project.dart';
 
-final sampleProjects = <Project>[
+const _sampleProjects = <Project>[
   Project(
     id: 'tin-can-planter',
     title: 'Tin Can Planter',
@@ -98,71 +98,78 @@ final sampleProjects = <Project>[
   ),
 ];
 
-final myProjects = <Project>[
-  sampleProjects[0],
-  sampleProjects[1],
-  sampleProjects[2],
-];
-final personalProjects = <Project>[];
-final userContributions = <Project>[];
-final ValueNotifier<int> sampleProjectsRevision = ValueNotifier(0);
-final ValueNotifier<int> myProjectsRevision = ValueNotifier(0);
-final ValueNotifier<int> profileRevision = ValueNotifier(0);
+/// In-memory project data for the current prototype session.
+class PrototypeProjectStore extends ChangeNotifier {
+  PrototypeProjectStore({bool includePrivateSamples = true})
+    : _myProjects = includePrivateSamples
+          ? _sampleProjects.take(3).toList()
+          : [];
 
-void saveProject(Project project) {
-  _saveToList(sampleProjects, project);
-  sampleProjectsRevision.value++;
-}
+  final _gallery = List<Project>.of(_sampleProjects);
+  final List<Project> _myProjects;
+  final _personalProjects = <Project>[];
+  final _contributions = <Project>[];
 
-void saveMyProject(Project project) {
-  _saveToList(myProjects, project);
-  myProjectsRevision.value++;
-  profileRevision.value++;
-}
+  List<Project> get gallery => List.unmodifiable(_gallery);
+  List<Project> get myProjects => List.unmodifiable(_myProjects);
+  List<Project> get contributions => List.unmodifiable(_contributions);
 
-void saveContribution(Project project) {
-  _saveToList(userContributions, project);
-  profileRevision.value++;
-}
+  Project? findById(String id) {
+    for (final projects in [_myProjects, _gallery, _personalProjects]) {
+      final project = projects.where((item) => item.id == id).firstOrNull;
+      if (project != null) return project;
+    }
+    return null;
+  }
 
-void savePersonalProject(Project project) {
-  _saveToList(personalProjects, project);
-}
+  void addCommunityProject(Project project) {
+    _save(_gallery, project);
+    _save(_myProjects, project);
+    _save(_contributions, project);
+    notifyListeners();
+  }
 
-void updateExistingProject(Project project) {
-  if (sampleProjects.any((item) => item.id == project.id)) {
-    saveProject(project);
+  void addRecreationDraft(Project project) {
+    _save(_personalProjects, project);
+    _save(_myProjects, project);
+    notifyListeners();
   }
-  if (myProjects.any((item) => item.id == project.id)) {
-    saveMyProject(project);
-  }
-  if (personalProjects.any((item) => item.id == project.id)) {
-    savePersonalProject(project);
-  }
-  if (userContributions.any((item) => item.id == project.id)) {
-    saveContribution(project);
-  }
-}
 
-void updateProjectStatus(Project project, String status) {
-  final updatedProject = project.withStatus(status);
-  if (sampleProjects.any((item) => item.id == project.id)) {
-    saveProject(updatedProject);
+  void updateExistingProject(Project project) {
+    for (final projects in [
+      _gallery,
+      _myProjects,
+      _personalProjects,
+      _contributions,
+    ]) {
+      _updateIfPresent(projects, project);
+    }
+    notifyListeners();
   }
-  if (personalProjects.any((item) => item.id == project.id)) {
-    savePersonalProject(updatedProject);
-  }
-  saveMyProject(updatedProject);
-  if (userContributions.any((item) => item.id == project.id)) {
-    saveContribution(updatedProject);
-  }
-}
 
-void _saveToList(List<Project> projects, Project project) {
-  final existingIndex = projects.indexWhere((item) => item.id == project.id);
-  if (existingIndex == -1) {
-    projects.insert(0, project);
-  } else {
-    projects[existingIndex] = project;
+  void updateProjectStatus(Project project, String status) {
+    if (status != ProjectStatus.notStarted &&
+        status != ProjectStatus.inProgress) {
+      return;
+    }
+    final updated = project.withStatus(status);
+    _save(_myProjects, updated);
+    for (final projects in [_gallery, _personalProjects, _contributions]) {
+      _updateIfPresent(projects, updated);
+    }
+    notifyListeners();
+  }
+
+  void _save(List<Project> projects, Project project) {
+    if (!_updateIfPresent(projects, project)) {
+      projects.insert(0, project);
+    }
+  }
+
+  bool _updateIfPresent(List<Project> projects, Project project) {
+    final index = projects.indexWhere((item) => item.id == project.id);
+    if (index < 0) return false;
+    projects[index] = project;
+    return true;
   }
 }

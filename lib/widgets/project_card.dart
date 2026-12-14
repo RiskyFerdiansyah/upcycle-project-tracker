@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/project.dart';
-import '../theme/app_theme.dart';
+import '../theme/app_tokens.dart';
 
 class ProjectCard extends StatelessWidget {
   const ProjectCard({
@@ -19,102 +19,81 @@ class ProjectCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(20);
-
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      color: Colors.white,
-      elevation: 1,
-      shadowColor: AppColors.primary.withValues(alpha: 0.06),
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: const BorderSide(color: AppColors.outline),
-      ),
-      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Row(
             children: [
               Container(
-                width: 76,
-                height: 82,
+                width: AppSpacing.xxxl,
+                height: AppSpacing.xxxl,
                 decoration: BoxDecoration(
                   color: project.iconBackground,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: AppRadius.input,
                 ),
-                child: Icon(project.icon, color: AppColors.primary, size: 36),
+                child: Icon(project.icon, color: colors.primary),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      project.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
+                    Text(project.title, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: AppSpacing.xs),
                     Text(
                       project.description,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.mutedText,
-                      ),
+                      style: theme.textTheme.bodySmall,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.xs),
                     Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: showStatus
-                          ? [
-                              _ProjectTag(
-                                icon: _statusIcon(project.status),
-                                label: project.status,
-                              ),
-                              _ProjectTag(
-                                icon: Icons.eco_outlined,
-                                label: project.difficulty,
-                              ),
-                            ]
-                          : [
-                              _ProjectTag(
-                                icon: Icons.eco_outlined,
-                                label: project.difficulty,
-                              ),
-                              _ProjectTag(
-                                icon: Icons.schedule_rounded,
-                                label: project.estimatedTime,
-                              ),
-                            ],
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${project.category} · ${project.difficulty}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        _ProjectTag(
+                          icon: showStatus
+                              ? _statusIcon(project.status)
+                              : Icons.schedule_rounded,
+                          label: showStatus
+                              ? project.status
+                              : project.estimatedTime,
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: AppSpacing.xs),
               if (onStatusChanged == null)
-                const Icon(
+                Icon(
                   Icons.favorite_border_rounded,
-                  color: AppColors.secondary,
-                  size: 20,
+                  color: colors.primary,
+                  size: AppSpacing.lg,
                 )
               else
                 PopupMenuButton<String>(
                   tooltip: 'Update project status',
                   onSelected: onStatusChanged,
-                  itemBuilder: (context) => ProjectStatus.all
-                      .map(
-                        (status) => PopupMenuItem<String>(
-                          value: status,
-                          child: Text(status),
-                        ),
-                      )
-                      .toList(),
+                  itemBuilder: (context) =>
+                      [ProjectStatus.notStarted, ProjectStatus.inProgress]
+                          .map(
+                            (status) => PopupMenuItem<String>(
+                              value: status,
+                              child: Text(status),
+                            ),
+                          )
+                          .toList(),
                   icon: const Icon(Icons.more_vert_rounded),
                 ),
             ],
@@ -139,25 +118,27 @@ class _ProjectTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
-        color: AppColors.mint,
-        borderRadius: BorderRadius.circular(12),
+        color: colors.primaryContainer,
+        borderRadius: AppRadius.input,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: AppColors.primary),
-          const SizedBox(width: 4),
+          Icon(icon, size: AppSpacing.lg, color: colors.primary),
+          const SizedBox(width: AppSpacing.xs),
           Flexible(
             child: Text(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: AppColors.primary,
-                fontWeight: FontWeight.w600,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onPrimaryContainer,
               ),
             ),
           ),

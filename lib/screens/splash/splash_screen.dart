@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
-import '../onboarding/onboarding_1.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({required this.onFinished, super.key});
+
+  final VoidCallback onFinished;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -18,24 +19,7 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    _transitionTimer = Timer(
-      const Duration(milliseconds: 5000),
-      _openOnboarding,
-    );
-  }
-
-  void _openOnboarding() {
-    if (!mounted) return;
-
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder<void>(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            const OnboardingScreen(),
-        transitionDuration: const Duration(milliseconds: 260),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-            FadeTransition(opacity: animation, child: child),
-      ),
-    );
+    _transitionTimer = Timer(const Duration(seconds: 1), widget.onFinished);
   }
 
   @override

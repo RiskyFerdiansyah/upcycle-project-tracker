@@ -33,7 +33,36 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Local Firebase tooling, exports and overrides
+/.firebase/
+/firebase.local.json
+/.emulator-data/
+/firebase-export-*/
+
+# Environment secrets, credentials and signing material
+.env
+.env.*
+!.env.example
+*service-account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+*application_default_credentials.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+
+# Keep generated client configuration local until hosted registration is reviewed.
+# Firebase client options and SDK config are public metadata, separate from keys above.
+/lib/firebase_options*.dart
+google-services.json
+GoogleService-Info.plist
+
 # Symbolication related
+/functions/node_modules/
 app.*.symbols
 
 # Obfuscation related
@@ -43,3 +72,14 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Internal documentation
+/docs/
+/documentation/
+
+# Codex instructions
+/AGENTS.md
+
+# Codex prompts
+/prompts/
+/.codex/

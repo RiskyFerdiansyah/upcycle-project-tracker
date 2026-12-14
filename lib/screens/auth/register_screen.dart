@@ -1,17 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../data/demo_account.dart';
+import '../../app/destinations.dart';
+import '../../features/auth/application/session_controller.dart';
+import '../../features/auth/domain/auth_validation.dart';
+import '../../features/auth/domain/session_repository.dart';
+import '../../layouts/page_gutter.dart';
 import '../../theme/app_theme.dart';
-import '../home/home_dashboard.dart';
+import 'auth_submit_button.dart';
 
-class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+class RegisterScreen extends ConsumerStatefulWidget {
+  const RegisterScreen({this.returnTo, super.key});
+
+  final String? returnTo;
 
   @override
-  State<RegisterScreen> createState() => _RegisterScreenState();
+  ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _RegisterScreenState extends State<RegisterScreen> {
+class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -19,8 +27,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _confirmPasswordController = TextEditingController();
   bool _acceptedTerms = false;
   bool _showTermsError = false;
-  bool _obscurePassword = true;
-  bool _obscureConfirmPassword = true;
+  String? _error;
 
   @override
   void dispose() {
@@ -31,39 +38,69 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (ref.read(authActionsProvider)) return;
     final isFormValid = _formKey.currentState!.validate();
-    setState(() => _showTermsError = !_acceptedTerms);
+    setState(() {
+      _showTermsError = !_acceptedTerms;
+      _error = null;
+    });
     if (!isFormValid || !_acceptedTerms) return;
 
-    DemoAccountStore.instance.register(
-      name: _nameController.text,
-      email: _emailController.text,
-      password: _passwordController.text,
-    );
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    _passwordController.clear();
+    _confirmPasswordController.clear();
+    try {
+      await ref
+          .read(authActionsProvider.notifier)
+          .run(
+            (repository) => repository.register(
+              name: name,
+              email: email,
+              password: password,
+            ),
+          );
+    } on AuthFailure catch (failure) {
+      if (mounted) setState(() => _error = failure.message);
+    }
+  }
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute<void>(builder: (_) => const HomeDashboard()),
-    );
+  void _backToLogin() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.goNamed(
+        AppRoute.login.name,
+        queryParameters: {
+          if (widget.returnTo != null) 'from': widget.returnTo!,
+        },
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final busy = ref.watch(authActionsProvider);
     return Scaffold(
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
+        child: PageGutter(
+          maxWidth: AppSize.formWidth,
+          child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+              padding: const EdgeInsets.only(
+                top: AppSpacing.md,
+                bottom: AppSpacing.xxl,
+              ),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Align(
                     alignment: Alignment.centerLeft,
                     child: IconButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: busy ? null : _backToLogin,
                       tooltip: 'Back to login',
                       icon: const Icon(Icons.arrow_back_rounded),
                     ),
@@ -75,7 +112,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       height: 68,
                       decoration: BoxDecoration(
                         color: AppColors.mint,
-                        borderRadius: BorderRadius.circular(22),
+                        borderRadius: AppRadius.dialog,
                       ),
                       child: const Icon(
                         Icons.person_add_alt_1_rounded,
@@ -104,6 +141,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       children: [
                         TextFormField(
                           controller: _nameController,
+                          enabled: !busy,
                           textCapitalization: TextCapitalization.words,
                           textInputAction: TextInputAction.next,
                           autofillHints: const [AutofillHints.name],
@@ -111,16 +149,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             labelText: 'Full name',
                             prefixIcon: Icon(Icons.person_outline_rounded),
                           ),
-                          validator: (value) {
-                            if (value == null || value.trim().isEmpty) {
-                              return 'Enter your name.';
-                            }
-                            return null;
-                          },
+                          validator: AuthValidation.name,
                         ),
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _emailController,
+                          enabled: !busy,
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
                           autofillHints: const [AutofillHints.email],
@@ -128,69 +162,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             labelText: 'Email',
                             prefixIcon: Icon(Icons.email_outlined),
                           ),
-                          validator: (value) {
-                            final email = value?.trim() ?? '';
-                            if (email.isEmpty) return 'Enter your email.';
-                            if (!email.contains('@') || !email.contains('.')) {
-                              return 'Enter a valid email address.';
-                            }
-                            return null;
-                          },
+                          validator: AuthValidation.email,
                         ),
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _passwordController,
-                          obscureText: _obscurePassword,
+                          enabled: !busy,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
                           textInputAction: TextInputAction.next,
                           autofillHints: const [AutofillHints.newPassword],
-                          decoration: InputDecoration(
+                          decoration: const InputDecoration(
                             labelText: 'Password',
-                            prefixIcon: const Icon(Icons.lock_outline_rounded),
-                            suffixIcon: IconButton(
-                              tooltip: _obscurePassword
-                                  ? 'Show password'
-                                  : 'Hide password',
-                              onPressed: () => setState(
-                                () => _obscurePassword = !_obscurePassword,
-                              ),
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                              ),
-                            ),
+                            prefixIcon: Icon(Icons.lock_outline_rounded),
                           ),
-                          validator: (value) {
-                            if (value == null || value.length < 6) {
-                              return 'Use at least 6 characters.';
-                            }
-                            return null;
-                          },
+                          validator: AuthValidation.password,
                         ),
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _confirmPasswordController,
-                          obscureText: _obscureConfirmPassword,
+                          enabled: !busy,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
                           textInputAction: TextInputAction.done,
                           autofillHints: const [AutofillHints.newPassword],
                           onFieldSubmitted: (_) => _submit(),
-                          decoration: InputDecoration(
+                          decoration: const InputDecoration(
                             labelText: 'Confirm password',
-                            prefixIcon: const Icon(Icons.lock_outline_rounded),
-                            suffixIcon: IconButton(
-                              tooltip: _obscureConfirmPassword
-                                  ? 'Show password'
-                                  : 'Hide password',
-                              onPressed: () => setState(
-                                () => _obscureConfirmPassword =
-                                    !_obscureConfirmPassword,
-                              ),
-                              icon: Icon(
-                                _obscureConfirmPassword
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                              ),
-                            ),
+                            prefixIcon: Icon(Icons.lock_outline_rounded),
                           ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
@@ -208,19 +209,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   const SizedBox(height: 12),
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.surface,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.outline),
+                      border: Border.all(color: AppColors.outlineVariant),
                     ),
                     child: Material(
-                      color: Colors.white,
+                      color: AppColors.surface,
                       borderRadius: BorderRadius.circular(16),
                       child: CheckboxListTile(
                         value: _acceptedTerms,
-                        onChanged: (value) => setState(() {
-                          _acceptedTerms = value ?? false;
-                          _showTermsError = false;
-                        }),
+                        onChanged: busy
+                            ? null
+                            : (value) => setState(() {
+                                _acceptedTerms = value ?? false;
+                                _showTermsError = false;
+                              }),
                         controlAffinity: ListTileControlAffinity.leading,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -247,13 +250,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                   ],
                   const SizedBox(height: 20),
-                  ElevatedButton(
+                  AuthSubmitButton(
+                    busy: busy,
                     onPressed: _submit,
-                    child: const Text('Create account'),
+                    label: 'Create account',
                   ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   TextButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: busy ? null : _backToLogin,
                     child: const Text('Already have an account? Login'),
                   ),
                 ],

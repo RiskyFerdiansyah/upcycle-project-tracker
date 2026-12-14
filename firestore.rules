@@ -1,0 +1,359 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSelf(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function hasInitialMetadata(data) {
+      return data.schemaVersion is int && data.schemaVersion == 1
+        && data.createdAt is timestamp && data.updatedAt is timestamp
+        && data.createdAt <= data.updatedAt;
+    }
+
+    function isInitialCreate(data) {
+      return hasInitialMetadata(data)
+        && data.createdAt == request.time && data.updatedAt == request.time;
+    }
+
+    function isTimestampedUpdate(before, after) {
+      return hasInitialMetadata(after)
+        && after.schemaVersion == before.schemaVersion
+        && after.createdAt == before.createdAt && after.updatedAt == request.time;
+    }
+
+    function validProfile(data) {
+      let required = ['displayName', 'lastWorkspace', 'accountStatus',
+        'schemaVersion', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required.concat(['avatarPath', 'bio', 'lastEducationContext']))
+        && data.displayName is string && data.displayName.size() <= 80
+        && !data.displayName.matches('[\\s\\p{Z}\\x{000B}\\x{0085}\\x{FEFF}]*')
+        && data.lastWorkspace in ['community', 'education']
+        && (!('lastEducationContext' in data)
+          || data.lastEducationContext in ['learning', 'teaching'])
+        && data.accountStatus is string && data.accountStatus.size() > 0
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 1000))
+        && (!('avatarPath' in data) ||
+          (data.avatarPath is string && data.avatarPath.size() <= 1024));
+    }
+
+    match /users/{uid} {
+      allow get: if isSelf(uid);
+      allow create: if isSelf(uid)
+        && validProfile(request.resource.data)
+        && isInitialCreate(request.resource.data)
+        && request.resource.data.accountStatus == 'active'
+        && request.resource.data.lastWorkspace == 'community'
+        && !('lastEducationContext' in request.resource.data)
+        && !('avatarPath' in request.resource.data);
+      allow update: if isSelf(uid)
+        && validProfile(request.resource.data)
+        && isTimestampedUpdate(resource.data, request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['displayName', 'bio', 'lastWorkspace', 'lastEducationContext', 'updatedAt']);
+    }
+
+    // The ID namespace permits a create transaction to see its own missing
+    // document while foreign IDs give the same denial whether or not they exist.
+    function isOwnProjectId(projectId) {
+      let parts = projectId.split('~');
+      return parts.size() == 2 && isSelf(parts[0])
+        && parts[1].matches('^[A-Za-z0-9_-]{1,128}$');
+    }
+
+    function validProjectShape(data) {
+      let fields = ['ownerUid', 'title', 'description', 'origin',
+        'progressStatus', 'completedSteps', 'totalSteps', 'revision',
+        'schemaVersion', 'createdAt', 'updatedAt'];
+      let keys = data.keys();
+      return keys.hasAll(fields) && keys.hasOnly(fields.concat(['materials', 'tools', 'tutorial', 'documentationEnabled']))
+        && validContentEnvelope(keys);
+    }
+
+    function validContentEnvelope(keys) {
+      let content = ['materials', 'tools', 'tutorial'];
+      return keys.hasAll(content) || !keys.hasAny(content);
+    }
+
+    function canEnableVersionedDocumentation(before, after) {
+      let fields = ['ownerUid', 'title', 'description', 'origin', 'progressStatus',
+        'completedSteps', 'totalSteps', 'revision', 'schemaVersion', 'createdAt',
+        'updatedAt', 'structureVersion', 'structureHasChecks'];
+      return before.keys().hasOnly(fields) && before.keys().hasAll(fields)
+        && before.structureVersion == 2 && before.origin == 'original'
+        && before.schemaVersion == 1 && before.revision is int && before.revision >= 1
+        && after.documentationEnabled == true
+        && after.diff(before).affectedKeys().hasOnly(['documentationEnabled', 'revision', 'updatedAt']);
+    }
+
+    function validProjectText(data) {
+      return data.title is string && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 10000;
+    }
+
+    function nonblank(text, maxSize) {
+      // matches() is defined only on strings.
+      return text.size() <= maxSize && !text.matches('[\\s\\p{Z}\\x{000B}\\x{0085}\\x{FEFF}]*');
+    }
+
+    function validMaterial(item) {
+      let quantity = item.quantity;
+      return item.keys().hasOnly(['name', 'quantity', 'unit'])
+        && nonblank(item.name, 120)
+        && (quantity is int || quantity is float) && quantity > 0 && quantity <= 1000000
+        && nonblank(item.unit, 32);
+    }
+
+    function validTool(item) {
+      return item.keys().hasOnly(['name'])
+        && nonblank(item.name, 120);
+    }
+
+    function validStep(tutorial, index) {
+      let id = tutorial.order[index];
+      let step = tutorial.steps[id];
+      return id.matches('^[A-Za-z0-9_-]{1,128}$')
+        && step.keys().hasOnly(['title', 'instruction'])
+        && nonblank(step.title, 120) && nonblank(step.instruction, 1200);
+    }
+
+    function validSubset(items, ids) {
+      let unique = items.toSet();
+      return unique.size() == items.size() && unique.hasOnly(ids);
+    }
+
+    // Bound the unrolled shape validation to stay within the Rules expression budget.
+    function validTutorial(t) {
+      let size = t.order.size();
+      return t is map && t.keys().hasOnly(['order', 'steps', 'required', 'checked'])
+        && t.order is list && size <= 4
+        && t.steps is map && t.order.toSet().size() == size
+        && t.steps.keys().toSet() == t.order.toSet()
+        && validSubset(t.required, t.order) && validSubset(t.checked, t.order)
+        && (size <= 0 || validStep(t, 0))
+        && (size <= 1 || validStep(t, 1))
+        && (size <= 2 || validStep(t, 2))
+        && (size <= 3 || validStep(t, 3));
+    }
+
+    function validMaterials(items) {
+      let size = items.size();
+      return items is list && size <= 4
+        && (size <= 0 || validMaterial(items[0]))
+        && (size <= 1 || validMaterial(items[1]))
+        && (size <= 2 || validMaterial(items[2]))
+        && (size <= 3 || validMaterial(items[3]));
+    }
+
+    function validTools(items) {
+      let size = items.size();
+      return items is list && size <= 4
+        && (size <= 0 || validTool(items[0]))
+        && (size <= 1 || validTool(items[1]))
+        && (size <= 2 || validTool(items[2]))
+        && (size <= 3 || validTool(items[3]));
+    }
+
+    function validLegacyDraft(data) {
+      return data.progressStatus == 'not_started'
+        && data.totalSteps is int && data.totalSteps == 0
+        && data.completedSteps is int && data.completedSteps == 0;
+    }
+
+    function validChecklistProgress(data, t) {
+      let required = t.required.toSet();
+      let count = required.intersection(t.checked.toSet()).size();
+      return data.completedSteps is int && data.completedSteps == count
+        && data.totalSteps is int && data.totalSteps == required.size()
+        && ((data.progressStatus == 'completed' && count > 0 && count == required.size())
+          || (data.progressStatus == 'not_started' && count == 0)
+          || (data.progressStatus == 'in_progress' && count > 0));
+    }
+
+    function validContentSize(data) {
+      return data.materials.size() + data.tools.size() + data.tutorial.order.size() <= 5;
+    }
+
+    function validNewDraft(data) {
+      return validProjectShape(data) && data.origin == 'original'
+        && validProjectText(data)
+        && (!('tutorial' in data) ? validLegacyDraft(data)
+          : validContentSize(data) && validMaterials(data.materials) && validTools(data.tools)
+            && validTutorial(data.tutorial) && data.tutorial.checked.size() == 0
+            && validChecklistProgress(data, data.tutorial));
+    }
+
+    function editableExistingProject(data) {
+      // Managed fields and unsupported legacy progress records stay read-only.
+      return validProjectShape(data) && data.origin == 'original'
+        && data.schemaVersion is int && data.schemaVersion == 1
+        && data.revision is int && data.revision >= 1
+        && ('tutorial' in data || validLegacyDraft(data));
+    }
+
+    function tutorialOf(data) {
+      return data.get('tutorial', {'order': [], 'steps': {}, 'checked': [], 'required': []});
+    }
+
+    function validStructureEdit(before, after) {
+      let checked = after.checked.toSet();
+      return checked.hasOnly(before.checked)
+        && !before.steps.diff(after.steps).affectedKeys().hasAny(checked)
+        && before.required.toSet().intersection(checked) == after.required.toSet().intersection(checked);
+    }
+
+    function validCheckToggle(before, after, changed) {
+      let oldChecks = before.checked.toSet();
+      let newChecks = after.checked.toSet();
+      return after.diff(before).affectedKeys().hasOnly(['checked'])
+        && changed.hasOnly(['tutorial', 'completedSteps', 'progressStatus', 'revision', 'updatedAt'])
+        && oldChecks.difference(newChecks).size() + newChecks.difference(oldChecks).size() == 1;
+    }
+
+    function validProjectChange(before, after) {
+      let changed = after.diff(before).affectedKeys();
+      return changed.hasOnly(['title', 'description', 'materials', 'tools', 'tutorial',
+          'completedSteps', 'totalSteps', 'progressStatus', 'revision', 'updatedAt'])
+        && (!('tutorial' in before) ? validNewDraft(after) && after.progressStatus == 'not_started'
+          : 'tutorial' in after
+            && (!changed.hasAny(['materials', 'tools', 'tutorial']) || validContentSize(after))
+            && (!changed.hasAny(['title', 'description']) || validProjectText(after))
+            && (!changed.hasAny(['materials']) || validMaterials(after.materials))
+            && (!changed.hasAny(['tools']) || validTools(after.tools))
+            && validChecklistProgress(after, after.tutorial)
+            && (!(changed.hasAny(['tutorial']) || after.progressStatus == 'completed')
+              || validTutorial(after.tutorial))
+            && ((before.progressStatus == 'completed' || after.progressStatus == 'completed')
+              ? changed.hasOnly(['progressStatus', 'revision', 'updatedAt'])
+                && ((before.progressStatus == 'in_progress' && after.progressStatus == 'completed')
+                  || (before.progressStatus == 'completed' && after.progressStatus == 'in_progress'))
+              : validStructureEdit(before.tutorial, after.tutorial)
+                || validCheckToggle(before.tutorial, after.tutorial, changed)));
+    }
+
+    match /projects/{projectId} {
+      allow get: if (resource != null && isSelf(resource.data.ownerUid))
+        || (resource == null && isOwnProjectId(projectId));
+      allow list: if isSelf(resource.data.ownerUid)
+        && request.query.limit >= 1 && request.query.limit <= 100;
+      allow create: if isOwnProjectId(projectId)
+        && isSelf(request.resource.data.ownerUid)
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && isInitialCreate(request.resource.data)
+        && request.resource.data.revision is int && request.resource.data.revision == 1
+        && request.resource.data.progressStatus == 'not_started'
+        && !('documentationEnabled' in request.resource.data)
+        && validNewDraft(request.resource.data);
+      allow update: if isSelf(resource.data.ownerUid)
+        && isTimestampedUpdate(resource.data, request.resource.data)
+        && request.resource.data.revision is int
+        && request.resource.data.revision == resource.data.revision + 1
+        && ((editableExistingProject(resource.data)
+          && (validProjectChange(resource.data, request.resource.data)
+            || (!('documentationEnabled' in resource.data)
+              && request.resource.data.documentationEnabled == true
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['documentationEnabled', 'revision', 'updatedAt']))))
+          || canEnableVersionedDocumentation(resource.data, request.resource.data));
+      allow delete: if isSelf(resource.data.ownerUid)
+        && editableExistingProject(resource.data)
+        && resource.data.progressStatus == 'not_started'
+        && !('documentationEnabled' in resource.data)
+        && validProjectText(resource.data)
+        && tutorialOf(resource.data).checked.size() == 0;
+
+      function documentationOwner() {
+        let project = get(/databases/$(database)/documents/projects/$(projectId)).data;
+        return isSelf(project.ownerUid) && project.documentationEnabled == true;
+      }
+
+      function validPrivateId(id) {
+        return id.matches('^[A-Za-z0-9_-]{24}$');
+      }
+
+      function revisionStart(data) {
+        return isInitialCreate(data) && data.revision is int && data.revision == 1;
+      }
+
+      function revisionNext(before, after) {
+        return isTimestampedUpdate(before, after)
+          && after.revision is int && after.revision == before.revision + 1;
+      }
+
+      function linkedTicket(mediaId, slot) {
+        let ticket = getAfter(/databases/$(database)/documents/projects/$(projectId)/media_tickets/$(mediaId)).data;
+        return isSelf(ticket.authorUid) && ticket.slot == slot && ticket.mediaState == 'staged';
+      }
+
+      function validMediaLink(mediaId, slot) {
+        return mediaId is string && (mediaId == ''
+          || (validPrivateId(mediaId) && linkedTicket(mediaId, slot)));
+      }
+
+      function linkedAfter(slot, mediaId) {
+        let collection = slot == 'cover' ? 'project_cover' : 'progress_logs';
+        let ref = /databases/$(database)/documents/projects/$(projectId)/$(collection)/$(slot);
+        return existsAfter(ref) && getAfter(ref).data.mediaId == mediaId;
+      }
+
+      function validLog(data, id) {
+        return data.keys().hasOnly(['note', 'mediaId', 'createdAt', 'updatedAt', 'schemaVersion', 'revision'])
+          && data.note is string && data.note.size() <= 2000
+          && (!data.note.matches('[\\s\\p{Z}\\x{000B}\\x{0085}\\x{FEFF}]*') || data.mediaId != '')
+          && validMediaLink(data.mediaId, id);
+      }
+
+      match /progress_logs/{id} {
+        allow get: if documentationOwner();
+        allow list: if documentationOwner() && request.query.limit >= 1 && request.query.limit <= 25;
+        allow create: if documentationOwner() && validPrivateId(id)
+          && revisionStart(request.resource.data) && validLog(request.resource.data, id);
+        allow update: if documentationOwner() && validPrivateId(id)
+          && revisionNext(resource.data, request.resource.data) && validLog(request.resource.data, id);
+        allow delete: if documentationOwner() && validPrivateId(id);
+      }
+
+      match /project_cover/{id} {
+        function validCover(data) {
+          return data.keys().hasOnly(['mediaId', 'createdAt', 'updatedAt', 'schemaVersion', 'revision'])
+            && data.mediaId != '' && validMediaLink(data.mediaId, 'cover');
+        }
+        allow get: if documentationOwner() && id == 'cover';
+        allow create: if documentationOwner() && id == 'cover'
+          && revisionStart(request.resource.data) && validCover(request.resource.data);
+        allow update: if documentationOwner() && id == 'cover'
+          && revisionNext(resource.data, request.resource.data) && validCover(request.resource.data);
+        allow delete: if documentationOwner() && id == 'cover';
+      }
+
+      match /media_tickets/{id} {
+        function validTicket(data) {
+          return data.keys().hasOnly(['authorUid', 'slot', 'contentType', 'byteCount', 'mediaState',
+            'createdAt', 'updatedAt', 'schemaVersion', 'revision'])
+            && isSelf(data.authorUid)
+            && (data.slot == 'cover' || validPrivateId(data.slot))
+            && data.contentType in ['image/jpeg', 'image/png']
+            && data.byteCount is int && data.byteCount > 0 && data.byteCount <= 5242880;
+        }
+        allow get: if documentationOwner();
+        allow list: if documentationOwner() && request.query.limit >= 1 && request.query.limit <= 25;
+        allow create: if documentationOwner() && validPrivateId(id)
+          && revisionStart(request.resource.data) && validTicket(request.resource.data)
+          && request.resource.data.mediaState == 'staged';
+        allow update: if documentationOwner() && validPrivateId(id)
+          && revisionNext(resource.data, request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['mediaState', 'updatedAt', 'revision'])
+          && ((resource.data.mediaState == 'staged' && request.resource.data.mediaState == 'retired'
+              && !linkedAfter(resource.data.slot, id))
+            || (resource.data.mediaState == 'retired' && request.resource.data.mediaState == 'cleaned'));
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 abstract final class ProjectStatus {
@@ -22,6 +24,7 @@ class Project {
     required this.icon,
     required this.iconBackground,
     this.status = ProjectStatus.notStarted,
+    this.demoImage,
   });
 
   final String id;
@@ -36,6 +39,7 @@ class Project {
   final IconData icon;
   final Color iconBackground;
   final String status;
+  final Uint8List? demoImage;
 
   Project withStatus(String value) => Project(
     id: id,
@@ -50,5 +54,6 @@ class Project {
     icon: icon,
     iconBackground: iconBackground,
     status: value,
+    demoImage: demoImage,
   );
 }

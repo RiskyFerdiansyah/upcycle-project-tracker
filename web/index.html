@@ -41,6 +41,30 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    window.loadUpcycleFirebaseSdk = async (version) => {
+      const base = `https://www.gstatic.com/firebasejs/${version}/firebase-`;
+      const core = await import(base + 'app.js');
+      const [auth, firestore, storage] = await Promise.all([
+        import(base + 'auth.js'),
+        import(base + 'firestore-pipelines.js'),
+        import(base + 'storage.js'),
+      ]);
+      window.firebase_core = core;
+      window.firebase_auth = auth;
+      window.firebase_firestore = firestore;
+      window.firebase_storage = storage;
+    };
+    // FlutterFire getData on Web resolves a bearer download URL. Use the
+    // authenticated SDK request so the Rules run for every private read.
+    window.readUpcyclePrivateMedia = (appName, bucket, host, port, objectPath, maxBytes) => {
+      const sdk = window.firebase_storage;
+      const app = window.firebase_core.getApp(appName);
+      const storage = sdk.getStorage(app, `gs://${bucket}`);
+      sdk.connectStorageEmulator(storage, host, port);
+      return sdk.getBytes(sdk.ref(storage, objectPath), maxBytes);
+    };
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

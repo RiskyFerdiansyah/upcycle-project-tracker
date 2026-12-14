@@ -11,6 +11,18 @@ class ProjectArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (project.demoImage case final image?) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: Image.memory(
+          image,
+          height: height,
+          width: double.infinity,
+          fit: BoxFit.cover,
+          semanticLabel: 'Project image',
+        ),
+      );
+    }
     return Container(
       width: double.infinity,
       height: height,

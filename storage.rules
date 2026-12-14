@@ -1,0 +1,36 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /private/{uid}/projects/{projectId}/{mediaId} {
+      function owner() {
+        return bucket == 'demo-upcycle.appspot.com'
+          && request.auth != null && request.auth.uid == uid
+          && mediaId.matches('^[A-Za-z0-9_-]{24}$');
+      }
+      function ticket() {
+        return firestore.get(/databases/(default)/documents/projects/$(projectId)/media_tickets/$(mediaId)).data;
+      }
+      function attached(t) {
+        let collection = t.slot == 'cover' ? 'project_cover' : 'progress_logs';
+        return firestore.get(/databases/(default)/documents/projects/$(projectId)/$(collection)/$(t.slot))
+          .data.mediaId == mediaId;
+      }
+      function validUpload(t) {
+        return t.mediaState == 'staged'
+          && request.resource.size == t.byteCount && request.resource.size <= 5242880
+          && request.resource.contentType == t.contentType
+          && request.resource.contentType in ['image/jpeg', 'image/png']
+          && request.resource.metadata.keys().hasOnly([]);
+      }
+      function readable(t) {
+        return t.authorUid == uid && t.mediaState == 'staged' && attached(t);
+      }
+      allow create: if owner() && ticket().authorUid == uid && validUpload(ticket());
+      allow get: if owner() && readable(ticket());
+      allow delete: if owner() && ticket().authorUid == uid && ticket().mediaState in ['retired', 'cleaned'];
+    }
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

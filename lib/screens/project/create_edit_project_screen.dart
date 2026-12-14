@@ -1,9 +1,16 @@
-import 'package:flutter/material.dart';
+import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/destinations.dart';
+import '../../features/projects/application/project_providers.dart';
+import '../../features/projects/application/project_documentation_providers.dart';
 import '../../models/project.dart';
 import '../../theme/app_theme.dart';
+import 'project_documentation_section.dart';
 
-class CreateEditProjectScreen extends StatefulWidget {
+class CreateEditProjectScreen extends ConsumerStatefulWidget {
   const CreateEditProjectScreen({
     this.project,
     this.isRecreation = false,
@@ -16,11 +23,12 @@ class CreateEditProjectScreen extends StatefulWidget {
   bool get isEditing => project != null && !isRecreation;
 
   @override
-  State<CreateEditProjectScreen> createState() =>
+  ConsumerState<CreateEditProjectScreen> createState() =>
       _CreateEditProjectScreenState();
 }
 
-class _CreateEditProjectScreenState extends State<CreateEditProjectScreen> {
+class _CreateEditProjectScreenState
+    extends ConsumerState<CreateEditProjectScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
   late final TextEditingController _descriptionController;
@@ -29,6 +37,8 @@ class _CreateEditProjectScreenState extends State<CreateEditProjectScreen> {
   late final TextEditingController _stepsController;
   late final TextEditingController _timeController;
   String _selectedDifficulty = 'Easy';
+  Uint8List? _photo;
+  bool _pickingImage = false;
 
   @override
   void initState() {
@@ -55,6 +65,7 @@ class _CreateEditProjectScreenState extends State<CreateEditProjectScreen> {
     );
     _timeController = TextEditingController(text: project?.estimatedTime ?? '');
     _selectedDifficulty = project?.difficulty ?? 'Easy';
+    _photo = project?.demoImage;
   }
 
   @override
@@ -74,16 +85,25 @@ class _CreateEditProjectScreenState extends State<CreateEditProjectScreen> {
       .where((item) => item.isNotEmpty)
       .toList();
 
-  void _showImageMessage() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Image selection will be available in a later stage.'),
-      ),
-    );
+  Future<void> _pickImage() async {
+    if (_pickingImage) return;
+    setState(() => _pickingImage = true);
+    try {
+      final selected = await ref.read(pickProjectImageProvider)();
+      if (mounted && selected != null) setState(() => _photo = selected.bytes);
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(documentationFailureMessage(error))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pickingImage = false);
+    }
   }
 
   void _saveProject() {
-    if (!_formKey.currentState!.validate()) return;
+    if (_pickingImage || !_formKey.currentState!.validate()) return;
 
     final original = widget.project;
     final project = Project(
@@ -109,9 +129,36 @@ class _CreateEditProjectScreenState extends State<CreateEditProjectScreen> {
           : _timeController.text.trim(),
       icon: original?.icon ?? Icons.recycling_rounded,
       iconBackground: original?.iconBackground ?? AppColors.mint,
+      demoImage: _photo,
     );
 
-    Navigator.pop(context, project);
+    final store = ref.read(projectStoreProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final String message;
+    if (widget.isEditing) {
+      store.updateExistingProject(project);
+      message = 'Project details updated.';
+    } else if (widget.isRecreation) {
+      store.addRecreationDraft(project);
+      message = 'Your recreation draft is ready.';
+    } else {
+      store.addCommunityProject(project);
+      message = 'Project added to the community gallery.';
+    }
+    _leaveForm();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _leaveForm() {
+    final original = widget.project;
+    if (original == null) {
+      AppRoute.home.popOrGo(context);
+    } else {
+      AppRoute.projectDetails.popOrGo(
+        context,
+        pathParameters: {'projectId': original.id},
+      );
+    }
   }
 
   @override
@@ -126,7 +173,7 @@ class _CreateEditProjectScreenState extends State<CreateEditProjectScreen> {
       appBar: AppBar(
         title: Text(pageTitle),
         leading: IconButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _leaveForm,
           tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
         ),
@@ -160,7 +207,23 @@ class _CreateEditProjectScreenState extends State<CreateEditProjectScreen> {
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
                           const SizedBox(height: 18),
-                          _ProjectImagePlaceholder(onTap: _showImageMessage),
+                          if (_photo case final photo?) ...[
+                            Image.memory(
+                              photo,
+                              height: 154,
+                              fit: BoxFit.contain,
+                              semanticLabel: 'Selected project image',
+                            ),
+                            TextButton(
+                              onPressed: _pickingImage
+                                  ? null
+                                  : () => setState(() => _photo = null),
+                              child: const Text('Remove selected image'),
+                            ),
+                          ],
+                          _ProjectImagePicker(
+                            onTap: _pickingImage ? null : _pickImage,
+                          ),
                           const SizedBox(height: 20),
                           TextFormField(
                             controller: _titleController,
@@ -290,7 +353,7 @@ class _CreateEditProjectScreenState extends State<CreateEditProjectScreen> {
                   child: SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: _saveProject,
+                      onPressed: _pickingImage ? null : _saveProject,
                       icon: const Icon(Icons.check_rounded),
                       label: Text(
                         widget.isEditing
@@ -311,10 +374,10 @@ class _CreateEditProjectScreenState extends State<CreateEditProjectScreen> {
   }
 }
 
-class _ProjectImagePlaceholder extends StatelessWidget {
-  const _ProjectImagePlaceholder({required this.onTap});
+class _ProjectImagePicker extends StatelessWidget {
+  const _ProjectImagePicker({required this.onTap});
 
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
