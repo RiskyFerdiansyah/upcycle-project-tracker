@@ -72,14 +72,3 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
-
-# Internal documentation
-/docs/
-/documentation/
-
-# Codex instructions
-/AGENTS.md
-
-# Codex prompts
-/prompts/
-/.codex/
