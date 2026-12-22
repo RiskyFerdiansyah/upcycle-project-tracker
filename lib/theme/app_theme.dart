@@ -60,6 +60,7 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: AppColors.background,
       visualDensity: VisualDensity.standard,
       materialTapTargetSize: MaterialTapTargetSize.padded,
+      fontFamily: AppTypography.family,
       textTheme: AppTypography.textTheme,
       focusColor: colors.primary.withValues(alpha: AppInteraction.focusOpacity),
     );

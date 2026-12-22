@@ -81,7 +81,9 @@ service cloud.firestore {
       let fields = ['ownerUid', 'title', 'description', 'origin', 'progressStatus',
         'completedSteps', 'totalSteps', 'revision', 'schemaVersion', 'createdAt',
         'updatedAt', 'structureVersion', 'structureHasChecks'];
-      return before.keys().hasOnly(fields) && before.keys().hasAll(fields)
+      return before.keys().hasOnly(fields.concat(['structureCount'])) && before.keys().hasAll(fields)
+        && (!('structureCount' in before) || (before.structureCount is int
+          && before.structureCount >= 0 && before.structureCount <= 240))
         && before.structureVersion == 2 && before.origin == 'original'
         && before.schemaVersion == 1 && before.revision is int && before.revision >= 1
         && after.documentationEnabled == true
@@ -258,6 +260,9 @@ service cloud.firestore {
                 .hasOnly(['documentationEnabled', 'revision', 'updatedAt']))))
           || canEnableVersionedDocumentation(resource.data, request.resource.data));
       allow delete: if isSelf(resource.data.ownerUid)
+        && !exists(/databases/$(database)/documents/education_projects/$(projectId))
+        && !exists(/databases/$(database)/documents/publication_links/$(projectId))
+        && !exists(/databases/$(database)/documents/publication_inputs/$(projectId))
         && editableExistingProject(resource.data)
         && resource.data.progressStatus == 'not_started'
         && !('documentationEnabled' in resource.data)
@@ -350,6 +355,49 @@ service cloud.firestore {
               && !linkedAfter(resource.data.slot, id))
             || (resource.data.mediaState == 'retired' && request.resource.data.mediaState == 'cleaned'));
       }
+    }
+
+    // Library documents contain references only. All mutations, including
+    // membership cleanup, run in the authenticated local service.
+    function libraryOwner(uid) {
+      return isSelf(uid)
+        && get(/databases/$(database)/documents/users/$(uid)).data.accountStatus == 'active';
+    }
+    match /users/{uid}/bookmarks/{id} {
+      allow get: if libraryOwner(uid);
+      allow list: if libraryOwner(uid) && request.query.limit >= 1 && request.query.limit <= 12;
+    }
+    match /users/{uid}/collections/{id} {
+      allow get: if libraryOwner(uid);
+      allow list: if libraryOwner(uid) && request.query.limit >= 1 && request.query.limit <= 30;
+      match /items/{publicationId} {
+        allow get: if libraryOwner(uid);
+        allow list: if libraryOwner(uid) && request.query.limit >= 1 && request.query.limit <= 12;
+      }
+    }
+
+    // Only a private eligibility and invalidation signal. Class data, grant
+    // changes, roles, credentials and audit records remain callable-only.
+    match /education_access/{uid} {
+      allow get: if libraryOwner(uid);
+    }
+
+    // Only sanitized active cards are readable. No recursive grant to history.
+    match /publications/{id} {
+      function activeMember() {
+        return request.auth != null
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'active';
+      }
+      // Only counters and a refresh sequence can leave the trusted service.
+      // No recursive grant to reactions, comment bodies or personal records.
+      match /activity/{version} {
+        allow get: if activeMember() && version.matches('[1-9][0-9]{0,14}')
+          && get(/databases/$(database)/documents/publications/$(id)).data.status == 'published'
+          && get(/databases/$(database)/documents/publications/$(id)).data.version == int(version);
+      }
+      allow get: if activeMember() && resource.data.status == 'published';
+      allow list: if activeMember() && resource.data.status == 'published'
+        && request.query.limit >= 1 && request.query.limit <= 24;
     }
 
     match /{document=**} {

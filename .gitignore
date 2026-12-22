@@ -72,3 +72,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Offline Python feature tests
+__pycache__/
+*.pyc

@@ -1,7 +1,15 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dart_application/app/destinations.dart';
 import 'package:dart_application/core/database/database_helper.dart';
+import 'package:dart_application/features/auth/application/session_controller.dart';
+import 'package:dart_application/features/auth/domain/session_repository.dart';
+import 'package:dart_application/features/projects/application/private_project_providers.dart';
+import 'package:dart_application/features/projects/data/firestore_project_repository.dart';
+import 'package:dart_application/screens/project/private_project_screen.dart';
+import 'package:dart_application/screens/my_projects/private_projects_content.dart';
+import 'package:go_router/go_router.dart';
 import 'package:dart_application/core/database/database_providers.dart';
 import 'package:dart_application/core/database/database_types.dart';
 import 'package:dart_application/features/projects/data/firestore_project_documentation_repository.dart';
@@ -109,6 +117,17 @@ class _Media extends Fake implements ProjectMediaStore {
   void Function(String)? onDiscard;
 
   @override
+  Future<Uint8List> readImage({
+    required String projectId,
+    required String mediaId,
+  }) async {
+    if (!staged.contains(mediaId)) {
+      throw const ProjectMediaFailure(ProjectMediaIssue.unavailable);
+    }
+    return _png;
+  }
+
+  @override
   Future<String> stageImage({
     required String projectId,
     required String mediaId,
@@ -162,6 +181,179 @@ void main() {
       'completedSteps': 0,
       'totalSteps': 0,
     });
+  });
+
+  Future<void> editor(
+    WidgetTester tester,
+    PickProjectImage pick, {
+    ProjectRecord? existing,
+  }) async {
+    final router = GoRouter(
+      initialLocation: '/editor',
+      routes: [
+        GoRoute(
+          path: '/editor',
+          builder: (_, _) =>
+              PrivateProjectForm(accountId: _uid, project: existing),
+        ),
+        GoRoute(
+          path: AppRoute.projects.path,
+          name: AppRoute.projects.name,
+          builder: (_, _) =>
+              const Scaffold(body: PrivateProjectsContent(accountId: _uid)),
+        ),
+        GoRoute(
+          path: AppRoute.privateProjectDetails.path,
+          name: AppRoute.privateProjectDetails.name,
+          builder: (_, _) => const Scaffold(body: Text('Saved details')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          activeSessionProvider.overrideWithValue(AppSession(accountId: _uid)),
+          privateProjectRepositoryProvider(_uid).overrideWith(
+            (_) async => FirestoreProjectRepository(
+              database,
+              DatabaseAccountScope.forCurrentUid(_uid, () => signedIn),
+            ),
+          ),
+          projectDocumentationRepositoryProvider(
+            _uid,
+          ).overrideWith((_) async => repository),
+          pickProjectImageProvider.overrideWithValue(pick),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> press(WidgetTester t, String label) async {
+    final target = find.text(label);
+    await t.ensureVisible(target);
+    await t.pumpAndSettle();
+    await t.tap(target);
+    await t.pumpAndSettle();
+  }
+
+  testWidgets(
+    'gallery cancel and error preserve text and pending preview, removal stays local',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(360, 780));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      var call = 0;
+      await editor(
+        t,
+        () async => switch (call++) {
+          0 => ProjectImage.fromBytes(_png),
+          1 => null,
+          _ => throw Exception('private device path'),
+        },
+      );
+      await t.enterText(find.byType(TextFormField).first, 'My planter');
+      await press(t, 'Choose image');
+      await press(t, 'Replace image');
+      expect(find.textContaining('Selection cancelled'), findsOneWidget);
+      expect(find.bySemanticsLabel('Selected image preview'), findsOneWidget);
+      await press(t, 'Replace image');
+      expect(find.textContaining('Could not open'), findsOneWidget);
+      expect(find.textContaining('private device path'), findsNothing);
+      expect(find.text('My planter'), findsOneWidget);
+      await press(t, 'Remove selected image');
+      expect(find.text('Choose image'), findsOneWidget);
+      expect(media.staged, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'upload retry does not duplicate the new draft and list restores its cover',
+    (t) async {
+      media.failUpload = true;
+      await editor(t, () async => ProjectImage.fromBytes(_png));
+      await t.enterText(find.byType(TextFormField).first, 'Tin planter');
+      await press(t, 'Choose image');
+      await press(t, 'Save private draft');
+      expect(find.textContaining('Draft saved.'), findsOneWidget);
+      expect(find.bySemanticsLabel('Selected image preview'), findsOneWidget);
+      media.failUpload = false;
+      await press(t, 'Retry image');
+      final created = database.records.entries.singleWhere(
+        (entry) => entry.value['title'] == 'Tin planter',
+      );
+      expect(created.value['revision'], 2);
+      expect(media.staged, hasLength(1));
+      expect(find.bySemanticsLabel('Private project cover'), findsOneWidget);
+      await t.tap(find.byTooltip('Refresh projects'));
+      await t.pumpAndSettle();
+      expect(find.bySemanticsLabel('Private project cover'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'edit adds, replaces and removes a persisted cover without removing history safeguards',
+    (t) async {
+      Future<ProjectImage?> choose() async => ProjectImage.fromBytes(_png);
+      await editor(t, choose, existing: await readProject());
+      await press(t, 'Choose image');
+      await press(t, 'Save changes');
+      expect(find.text('Saved details'), findsOneWidget);
+      final id = media.staged.single;
+      await editor(t, choose, existing: await readProject());
+      expect(find.bySemanticsLabel('Project cover'), findsOneWidget);
+      await press(t, 'Replace image');
+      await press(t, 'Save changes');
+      expect(media.staged.single, isNot(id));
+      await editor(t, choose, existing: await readProject());
+      await press(t, 'Remove saved image');
+      await press(t, 'Undo removal');
+      expect(find.bySemanticsLabel('Project cover'), findsOneWidget);
+      await press(t, 'Remove saved image');
+      await press(t, 'Save changes');
+      expect(media.staged, isEmpty);
+      expect((await repository.readCover(_projectKey)).value, isNull);
+      expect((await readProject()).isStandaloneDraft, isFalse);
+    },
+  );
+
+  test(
+    'private image decodes are bounded, aspect preserving and evicted',
+    () async {
+      final container = ProviderContainer.test();
+      for (final thumbnail in [true, false]) {
+        final provider = privateImageProvider((
+          bytes: _png,
+          thumbnail: thumbnail,
+        ));
+        final subscription = container.listen(provider, (_, _) {});
+        final decode = subscription.read();
+        expect(decode.width, thumbnail ? 160 : 1280);
+        expect(decode.height, thumbnail ? 160 : 680);
+        expect(decode.policy, ResizeImagePolicy.fit);
+        expect(decode.allowUpscaling, isFalse);
+        expect((decode.imageProvider as MemoryImage).bytes, same(_png));
+        subscription.close();
+        await container.pump();
+        expect(container.exists(provider), isFalse);
+      }
+    },
+  );
+
+  test('a changed UID cannot attach an editor cover', () async {
+    signedIn = 'other';
+    await expectLater(
+      repository.saveEditorCover(
+        key: _projectKey,
+        image: ProjectImage.fromBytes(_png),
+        previous: null,
+        onProgress: (_) {},
+      ),
+      throwsA(isA<DatabaseFailure>()),
+    );
+    expect(media.staged, isEmpty);
   });
 
   test(

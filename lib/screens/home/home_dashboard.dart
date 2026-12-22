@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/app_configuration.dart';
 import '../../app/destinations.dart';
 import '../../features/auth/application/session_controller.dart';
+import '../../features/community/presentation/discovery.dart';
 import '../../features/projects/application/project_providers.dart';
 import '../../features/projects/data/prototype_project_store.dart';
 import '../../layouts/page_gutter.dart';
@@ -39,11 +41,12 @@ class HomeDashboard extends StatelessWidget {
         ),
         automaticallyImplyLeading: false,
         actions: [
-          IconButton(
-            onPressed: () => context.pushNamed(AppRoute.workspaces.name),
-            tooltip: 'Switch workspace',
-            icon: const Icon(Icons.swap_horiz_rounded),
-          ),
+          if (!publicDemo)
+            IconButton(
+              onPressed: () => context.pushNamed(AppRoute.workspaces.name),
+              tooltip: 'Switch workspace',
+              icon: const Icon(Icons.swap_horiz_rounded),
+            ),
           if (index != 3)
             IconButton(
               onPressed: () => context.pushNamed(AppRoute.createProject.name),
@@ -66,27 +69,20 @@ class HomeDashboardContent extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final store = ref.watch(projectStoreProvider);
     final prototype = ref.watch(prototypeIdentityProvider);
-    final session = ref.watch(activeSessionProvider);
-    final demo = prototype ? ref.watch(demoAccountProvider) : null;
+    if (!prototype) return const DiscoveryView(home: true);
+    final store = ref.watch(projectStoreProvider);
+    final demo = ref.watch(demoAccountProvider);
     return ListenableBuilder(
-      listenable: Listenable.merge([store, demo?.revision]),
-      builder: (context, _) => _buildContent(
-        context,
-        store,
-        prototype,
-        (demo?.name ?? session?.profile?.displayName ?? session?.displayName)
-            ?.trim(),
-      ),
+      listenable: Listenable.merge([store, demo.revision]),
+      builder: (context, _) => _buildContent(context, store, demo.name.trim()),
     );
   }
 
   Widget _buildContent(
     BuildContext context,
     PrototypeProjectStore store,
-    bool prototype,
-    String? displayName,
+    String displayName,
   ) {
     void onExplore() => context.goNamed(AppRoute.explore.name);
     final featuredProjects = store.gallery.take(3);
@@ -108,9 +104,7 @@ class HomeDashboardContent extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                displayName == null || displayName.isEmpty
-                    ? 'Hello!'
-                    : 'Hello, $displayName!',
+                displayName.isEmpty ? 'Hello!' : 'Hello, $displayName!',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.xs),
@@ -121,45 +115,38 @@ class HomeDashboardContent extends ConsumerWidget {
               const SizedBox(height: AppSpacing.lg),
               _InspirationBanner(onExplore: onExplore),
               const SizedBox(height: AppSpacing.xl),
-              if (prototype) ...[
-                Text(
-                  'Your progress',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ProgressCard(
-                        icon: Icons.lightbulb_outline_rounded,
-                        count: '${myProjects.length}',
-                        label: 'Projects tracked',
-                        color: AppColors.mint,
-                      ),
+              Text(
+                'Your progress',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ProgressCard(
+                      icon: Icons.lightbulb_outline_rounded,
+                      count: '${myProjects.length}',
+                      label: 'Projects tracked',
+                      color: AppColors.mint,
                     ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: _ProgressCard(
-                        icon: Icons.check_circle_outline_rounded,
-                        count: '$completedCount',
-                        label: 'Completed',
-                        color: AppColors.warmSurface,
-                      ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: _ProgressCard(
+                      icon: Icons.check_circle_outline_rounded,
+                      count: '$completedCount',
+                      label: 'Completed',
+                      color: AppColors.warmSurface,
                     ),
-                  ],
-                ),
-              ] else
-                OutlinedButton.icon(
-                  onPressed: () => context.goNamed(AppRoute.projects.name),
-                  icon: const Icon(Icons.folder_outlined),
-                  label: const Text('View My Projects'),
-                ),
+                  ),
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               Row(
                 children: [
                   Expanded(
                     child: Text(
-                      prototype ? 'Featured projects' : 'Demo projects',
+                      'Featured projects',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),

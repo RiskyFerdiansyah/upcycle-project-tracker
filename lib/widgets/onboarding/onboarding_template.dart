@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../layouts/page_gutter.dart';
+import '../../app/app_configuration.dart';
 import '../../theme/app_tokens.dart';
 
 class OnboardingPageContent {
@@ -132,7 +133,10 @@ class _OnboardingHeader extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        TextButton(onPressed: onSkip, child: const Text('Skip')),
+        TextButton(
+          onPressed: onSkip,
+          child: const Text(publicDemo ? 'Explore Demo' : 'Skip'),
+        ),
       ],
     );
   }
@@ -195,7 +199,9 @@ class _OnboardingFooter extends StatelessWidget {
               iconAlignment: IconAlignment.end,
               icon: const Icon(Icons.arrow_forward_rounded),
               label: Text(
-                currentIndex == pageCount - 1 ? 'Get started' : 'Next',
+                currentIndex == pageCount - 1
+                    ? (publicDemo ? 'Explore Demo' : 'Get started')
+                    : 'Next',
                 textAlign: TextAlign.center,
               ),
             ),

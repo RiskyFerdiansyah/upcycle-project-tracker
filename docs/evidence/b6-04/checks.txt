@@ -1,0 +1,124 @@
+21 December 2026. Prompt 33. Selected local results, excluding credentials and account identifiers.
+
+flutter.bat test --no-pub -r expanded test/learning_test.dart test/assessment_test.dart test/assignment_test.dart test/education_test.dart test/workspace_access_test.dart test/routing_session_test.dart test/firestore_database_helper_test.dart
+00:16 +58: All tests passed!
+
+flutter.bat analyze --no-pub
+No issues found! (ran in 11.8s)
+
+flutter.bat test --no-pub -r expanded
+00:35 +172: All tests passed!
+
+flutter.bat test --no-pub -r expanded --test-randomize-ordering-seed=12345
+00:39 +172: All tests passed!
+
+flutter.bat test --no-pub -r expanded --test-randomize-ordering-seed=103
+00:36 +172: All tests passed!
+
+flutter.bat test --no-pub -r expanded --dart-define=UPCYCLE_FIREBASE_ENV=demo test/public_demo_test.dart
+00:03 +5: All tests passed!
+
+Emulator web build
+√ Built .dart_tool\b604\web
+
+Preliminary backend runs in task order. Counts are not added to the final results.
+p607
+ℹ pass 5
+ℹ fail 0
++  Script exited successfully (code 0)
+p608
+ℹ pass 8
+ℹ fail 0
++  Script exited successfully (code 0)
+p609
+ℹ pass 11
+ℹ fail 0
++  Script exited successfully (code 0)
+
+Combined b604 run. Groups 1–6. Class and contract, assignment, assessment, activities, social and moderation, remakes and saved projects.
+!  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory.
+ℹ tests 13
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 11
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+✔ resource publishing, owner edits, byte bounds and removal are isolated and revision checked (1878.0191ms)
+✔ preview, abandoned and invalid transfers count nothing, concurrent confirmations count once (4281.2715ms)
+✔ educator attendance uses own class roster, independent personal results, corrections and closure (5029.8543ms)
+✔ discussion creation, replies, owner withdrawal, staff moderation and archive preserve isolation (1657.192ms)
+✔ revocation denies staff writes, subsequent reads and pending download confirmations (941.0534ms)
+✔ quiz drafts and answer keys stay private, invalid keys, foreign edits and stale publication fail (1475.2136ms)
+✔ one resumable attempt, server scoring, concurrent finish and private results persist (7759.0998ms)
+✔ revocation, closure and archive fence unfinished attempts without inventing completion (1551.4148ms)
+✔ eight v1 dimensions bind to authorized occurrences, persisted reads and retries are idempotent (2835.8913ms)
+✔ no raw ingestion or foreign summaries, missing coverage, malformed and overflow are unavailable (1857.0873ms)
+✔ expired observations, stale class revisions and archived classes cannot generate views (805.6037ms)
+✔ bounded pages, separate class counters and archive preserve authorized history only (2621.4897ms)
+ℹ tests 12
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 12
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+
+Initial group 7. Legacy lifecycle setup did not allow the new b604 identifier. Combined command exited 1.
+ℹ tests 57
+ℹ pass 47
+ℹ fail 10
+!  Script exited unsuccessfully (code 1)
+    assert.ok(['lifecycle','backend','b502','b503','b601','b602','b603'].includes(process.env.B501_SUITE))
+
+Rerun of the whole legacy group after registering b604. Use this group once in the total.
+./tool/b501_local.ps1 -Suite b604 -LegacyOnly
+✔ no ordinary activation without isolated ports, emulator runtime, demo project and protected marker (715.9222ms)
+✔ selection tickets survive reconnect, cancel and removal fence retries, progress never supplied (1236.6607ms)
+✔ actual format, 5 MiB and dimension checks, EXIF rotation, matte and metadata removal (405.0822ms)
+✔ ordinary preview bound to image revision, consent, source, active owner and actual required steps (1733.7738ms)
+✔ concurrent publication has one winner, durable operation survives simulated receipt expiry (4015.4941ms)
+✔ archive during byte read revokes response, documentation marker alone cannot republish (1661.7358ms)
+✔ restricted worker rejects clients, respects 24 hours, claims once and fences racing retry (3947.0484ms)
+✔ partial deletion retries only remaining pinned generations (975.1253ms)
+✔ protected history, guard pins, ambiguous paths, replaced generations and committed media are preserved (2440.0693ms)
+✔ bounded operator sweep finds expired synthetic operations and remains idempotent (771.4446ms)
+ℹ tests 57
+ℹ pass 57
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
++  Script exited successfully (code 0)
+
+./tool/b501_local.ps1 -Suite b604chrome
+Chrome/159.0.8154.59
+PASS educator uploaded and published an exact UTF-8 class text file
+PASS educator marked attendance from the class roster
+PASS educator created and published a scored quiz
+Chrome/159.0.8154.59
+PASS student received file, saw their own attendance and no educator controls
+PASS student started one thread and replied
+Chrome/159.0.8154.59
+PASS saved answers persisted across Chrome sessions, one confirmed result
+PASS two verified logins and all seven class counters at one, no duplicate from refresh or reply
+Chrome/159.0.8154.59
+PASS authorized educator read persisted result
+PASS revoked educator lost the result on refresh
+PASS isolated Chrome {"auth":24,"firestore":22,"storage":0,"functions":61,"staticSdk":16}
++  Script exited successfully (code 0)

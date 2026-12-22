@@ -5,15 +5,19 @@ import 'package:flutter/material.dart';
 import '../layouts/page_gutter.dart';
 import '../theme/app_tokens.dart';
 
+typedef PillItem = ({String label, IconData icon, IconData selected});
+
 class FloatingPillNavigationBar extends StatelessWidget {
   const FloatingPillNavigationBar({
     required this.selectedIndex,
     required this.onDestinationSelected,
+    this.destinations = _destinations,
     super.key,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+  final List<PillItem> destinations;
 
   static const _destinations = [
     (label: 'Home', icon: Icons.home_outlined, selected: Icons.home_rounded),
@@ -37,32 +41,53 @@ class FloatingPillNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final width = MediaQuery.sizeOf(context).width;
+    final labelSize = MediaQuery.textScalerOf(context).scale(12);
+    final inline = width >= AppBreakpoints.expanded && labelSize <= 14;
+    final split =
+        width < AppBreakpoints.medium &&
+        labelSize > 15 &&
+        destinations.length == 4;
+    final columns = split ? 2 : destinations.length;
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: PageGutter(
-        maxWidth: AppSize.navigationWidth,
+        maxWidth: inline
+            ? AppSize.expandedNavigationWidth
+            : AppSize.navigationWidth,
         child: Material(
           color: colors.surface,
           elevation: AppElevation.overlay,
           shape: RoundedRectangleBorder(
-            borderRadius: AppRadius.pill,
+            borderRadius: split ? AppRadius.card : AppRadius.pill,
             side: BorderSide(color: colors.outlineVariant),
           ),
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.xs),
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                for (var index = 0; index < _destinations.length; index++)
-                  Expanded(
-                    child: _PillDestination(
-                      label: _destinations[index].label,
-                      icon: selectedIndex == index
-                          ? _destinations[index].selected
-                          : _destinations[index].icon,
-                      selected: selectedIndex == index,
-                      onPressed: () => onDestinationSelected(index),
-                    ),
+                for (
+                  var start = 0;
+                  start < destinations.length;
+                  start += columns
+                )
+                  Row(
+                    children: [
+                      for (var index = start; index < start + columns; index++)
+                        Expanded(
+                          child: _PillDestination(
+                            inline: inline,
+                            label: destinations[index].label,
+                            icon: selectedIndex == index
+                                ? destinations[index].selected
+                                : destinations[index].icon,
+                            selected: selectedIndex == index,
+                            onPressed: () => onDestinationSelected(index),
+                          ),
+                        ),
+                    ],
                   ),
               ],
             ),
@@ -75,6 +100,7 @@ class FloatingPillNavigationBar extends StatelessWidget {
 
 class _PillDestination extends StatelessWidget {
   const _PillDestination({
+    required this.inline,
     required this.label,
     required this.icon,
     required this.selected,
@@ -82,6 +108,7 @@ class _PillDestination extends StatelessWidget {
   });
 
   final String label;
+  final bool inline;
   final IconData icon;
   final bool selected;
   final VoidCallback onPressed;
@@ -97,20 +124,33 @@ class _PillDestination extends StatelessWidget {
         child: TextButton(
           onPressed: onPressed,
           style: TextButton.styleFrom(
-            minimumSize: const Size(AppSize.tapTarget, 0),
+            minimumSize: const Size.square(AppSize.tapTarget),
             foregroundColor: selected
                 ? colors.primary
                 : colors.onSurfaceVariant,
             backgroundColor: selected ? colors.primaryContainer : null,
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
             shape: const StadiumBorder(),
-            textStyle: theme.textTheme.labelMedium,
+            textStyle: inline
+                ? theme.textTheme.labelLarge
+                : theme.textTheme.labelMedium,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: AppSize.icon),
-              Text(label, textAlign: TextAlign.center),
+              if (inline)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: AppSpacing.sm,
+                  children: [
+                    Icon(icon, size: AppSize.icon),
+                    Flexible(child: Text(label, textAlign: TextAlign.center)),
+                  ],
+                )
+              else ...[
+                Icon(icon, size: AppSize.icon),
+                Text(label, textAlign: TextAlign.center),
+              ],
               const SizedBox(height: AppSpacing.xs),
               SizedBox(
                 width: AppSpacing.lg,

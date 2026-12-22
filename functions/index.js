@@ -24,6 +24,19 @@ function reject(code, message, details) {
   throw new HttpsError(code, message, details);
 }
 
+// Only the trusted recreate transaction can create this exact shape.
+// A remake can be edited and tracked, but never published or hard deleted.
+function editableRemake(p) {
+  const source = p.source;
+  return p.origin === 'remake' && p.schemaVersion === 1 && p.structureVersion === VERSION &&
+    p.documentationEnabled === true &&
+    hasKeys(p, [...baseFields, ...versionedFields, 'structureCount', 'source', 'documentationEnabled']) &&
+    hasKeys(source, ['publicationId', 'creatorId', 'version', 'creatorName', 'title']) &&
+    /^[A-Za-z0-9]{20}$/.test(source.publicationId) && /^[a-f0-9]{64}$/.test(source.creatorId) &&
+    Number.isSafeInteger(source.version) && source.version > 0 &&
+    text(source.creatorName, 80) && text(source.title, 160);
+}
+
 function hasKeys(object, fields, optional = []) {
   return !!object && typeof object === 'object' && !Array.isArray(object) &&
     fields.every(field => Object.hasOwn(object, field)) &&
@@ -98,6 +111,7 @@ function progressOf(content) {
   return {
     totalSteps: required.length,
     completedSteps: completed,
+    structureCount: Object.values(content).flat().length,
     structureHasChecks: content.steps.some(step => step.isChecked),
     progressStatus: completed ? 'in_progress' : 'not_started',
   };
@@ -142,7 +156,8 @@ function assertProgress(project, content) {
   if (summary.totalSteps !== project.totalSteps ||
       summary.completedSteps !== project.completedSteps ||
       (project.structureVersion === VERSION &&
-        summary.structureHasChecks !== project.structureHasChecks) ||
+        (summary.structureHasChecks !== project.structureHasChecks ||
+          (Object.hasOwn(project, 'structureCount') && summary.structureCount !== project.structureCount))) ||
       (status === 'completed'
         ? summary.totalSteps === 0 || summary.totalSteps !== summary.completedSteps
         : summary.progressStatus !== status)) {
@@ -181,7 +196,8 @@ function mutableProject(project) {
     ? versionedFields
     : Object.hasOwn(project, 'tutorial') ? legacyFields : [];
   return project.origin === 'original' && project.schemaVersion === 1 &&
-    hasKeys(project, [...baseFields, ...extra], ['documentationEnabled']) &&
+    hasKeys(project, [...baseFields, ...extra], project.structureVersion === VERSION
+      ? ['documentationEnabled', 'structureCount'] : ['documentationEnabled']) &&
     (!Object.hasOwn(project, 'documentationEnabled') || project.documentationEnabled === true);
 }
 
@@ -238,7 +254,12 @@ async function transact(db, data, uid) {
     if (data.operation === 'read' && project.structureVersion !== VERSION) {
       reject('failed-precondition', 'This project uses the legacy structure.');
     }
-    if (data.operation !== 'read' && !mutableProject(project)) {
+    if (project.origin === 'remake') {
+      const owner = await transaction.get(db.collection('users').doc(uid));
+      if (!editableRemake(project) || owner.data()?.accountStatus !== 'active' || data.operation === 'delete') {
+        reject('permission-denied', 'Protected remake.');
+      }
+    } else if (data.operation !== 'read' && !mutableProject(project)) {
       reject('permission-denied', 'The project has protected relationships.');
     }
     const { content, storedRows } = await loadContent(transaction, ref, project);
@@ -246,6 +267,9 @@ async function transact(db, data, uid) {
     const status = project.progressStatus;
     if (data.operation === 'delete') {
       if (project.structureVersion !== VERSION || project.documentationEnabled === true ||
+          (await transaction.get(db.collection('education_projects').doc(data.projectId))).exists ||
+          (await transaction.get(db.collection('publication_links').doc(data.projectId))).exists ||
+          (await transaction.get(db.collection('publication_inputs').doc(data.projectId))).exists ||
           status !== 'not_started' || progressOf(content).structureHasChecks) {
         reject('permission-denied', 'The project is ineligible for standalone deletion.');
       }
@@ -327,4 +351,13 @@ exports.privateProjectStructure = onCall({region: 'us-central1'}, async request 
     if (error?.code === 10) reject('aborted', 'The project revision has changed.');
     throw error;
   }
+});
+
+exports.education = require('./education').createCallable({
+  hasKeys, reject, PROJECT, loadContent, mutableProject, editableRemake,
+});
+
+exports.communityPublication = require('./publication').createCallable({
+  hasKeys, loadContent, mutableProject, validEntry, reject, loopback, PROJECT,
+  normalizeContent, emptyContent, progressOf, saveContent, text,
 });

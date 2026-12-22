@@ -1,3 +1,4 @@
+import 'package:dart_application/core/firebase/firebase_services.dart';
 import 'package:dart_application/features/projects/domain/project_structure.dart';
 import 'package:dart_application/screens/project/project_structure_editor.dart';
 import 'package:dart_application/screens/project/private_project_screen.dart';
@@ -16,6 +17,8 @@ void main() {
     tester.view.physicalSize = const Size(1280, 800);
     await tester.pumpWidget(
       ProviderScope(
+        // This layout-only fixture has no signed-in Firebase session.
+        overrides: [firebaseServicesProvider.overrideWith((_) async => null)],
         child: MaterialApp(
           theme: AppTheme.light,
           home: const PrivateProjectForm(accountId: 'owner'),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/app_configuration.dart';
 import '../../app/destinations.dart';
 import '../../features/projects/application/project_providers.dart';
 import '../../layouts/page_gutter.dart';
@@ -17,9 +18,9 @@ class CommunityGalleryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Community Gallery'),
+        title: const Text('Demo catalog'),
         leading: IconButton(
-          onPressed: () => Navigator.maybePop(context),
+          onPressed: () => AppRoute.explore.popOrGo(context),
           tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
         ),
@@ -147,7 +148,9 @@ class _CommunityGalleryContentState
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
-                            'Ideas to make and share',
+                            publicDemo
+                                ? 'Original project ideas'
+                                : 'Ideas to make and share',
                             style: textTheme.titleLarge,
                           ),
                           Text(

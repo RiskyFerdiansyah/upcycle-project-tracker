@@ -5,12 +5,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/database/database_types.dart';
+import '../../../core/firebase/trusted_callable.dart';
 import '../../profile/data/firestore_user_repository.dart';
 import '../domain/auth_validation.dart';
 import '../domain/session_repository.dart';
 
 final class FirebaseSessionRepository implements SessionRepository {
-  FirebaseSessionRepository(this._auth, this._database);
+  FirebaseSessionRepository(this._auth, this._database, {this.loginObserver});
+  final TrustedCallable? loginObserver;
 
   final FirebaseAuth _auth;
   final Future<DatabaseHelper> _database;
@@ -61,11 +63,26 @@ final class FirebaseSessionRepository implements SessionRepository {
   @override
   Future<void> signIn({required String email, required String password}) =>
       _request(() async {
-        await _auth.signInWithEmailAndPassword(
+        final result = await _auth.signInWithEmailAndPassword(
           email: email,
           password: password,
         );
+        final uid = result.user?.uid;
+        if (uid != null && loginObserver != null) unawaited(_observe(uid));
       });
+
+  // Never infer logins from restoration, token refresh or a rebuilt screen.
+  Future<void> _observe(String uid) async {
+    try {
+      await loginObserver!.run(
+        uid: uid,
+        operation: 'recordLogin',
+        fields: const {},
+      );
+    } on DatabaseFailure {
+      // Absence of a synthetic grant or a failed observation cannot block sign-in.
+    }
+  }
 
   @override
   Future<void> register({

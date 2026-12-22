@@ -13,7 +13,38 @@ enum ProjectProgress {
   final String wireValue;
 }
 
-/// The private project record supports the original draft and bounded structure.
+final class RemakeSource {
+  RemakeSource.fromMap(Map<String, Object?> data)
+    : publicationId = databaseString(data, 'publicationId'),
+      creatorId = databaseString(data, 'creatorId'),
+      creatorName = databaseString(data, 'creatorName'),
+      title = databaseString(data, 'title'),
+      version = data['version'] is int
+          ? data['version']! as int
+          : malformedDatabaseRecord() {
+    if (data.length != 5 ||
+        version < 1 ||
+        !RegExp(r'^[a-zA-Z0-9]{20}$').hasMatch(publicationId) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(creatorId) ||
+        creatorName.runes.length > 80 ||
+        title.runes.length > 160) {
+      malformedDatabaseRecord();
+    }
+  }
+
+  final String publicationId, creatorId, creatorName, title;
+  final int version;
+
+  Map<String, Object?> toMap() => {
+    'publicationId': publicationId,
+    'creatorId': creatorId,
+    'creatorName': creatorName,
+    'title': title,
+    'version': version,
+  };
+}
+
+/// Private projects include both originals and attributed remakes.
 final class ProjectRecord {
   const ProjectRecord._({
     required this.key,
@@ -21,6 +52,7 @@ final class ProjectRecord {
     required this.title,
     required this.description,
     required this.origin,
+    required this.source,
     required this.progress,
     required this.completedSteps,
     required this.totalSteps,
@@ -30,6 +62,7 @@ final class ProjectRecord {
     required this.structure,
     required this.hasVersionedStructure,
     required this.structureHasChecks,
+    required this.structureCount,
     required this.documentationEnabled,
   });
 
@@ -75,6 +108,14 @@ final class ProjectRecord {
     final title = databaseString(fields, 'title', allowBlank: true);
     final description = databaseString(fields, 'description', allowBlank: true);
     final versioned = fields['structureVersion'] == 2;
+    final count = fields['structureCount'];
+    if (fields.containsKey('structureCount') &&
+        (!versioned ||
+            count is! int ||
+            count < 0 ||
+            count > ProjectStructure.maxVersionedEntries)) {
+      malformedDatabaseRecord();
+    }
     if ((fields.containsKey('structureVersion') && !versioned) ||
         (versioned &&
             (fields['structureHasChecks'] is! bool ||
@@ -95,7 +136,8 @@ final class ProjectRecord {
       for (final value in ProjectProgress.values) value.wireValue: value,
     });
     if (structure != null &&
-        (total != structure.requiredCount ||
+        ((count != null && count != structure.entryCount) ||
+            total != structure.requiredCount ||
             completed != structure.checkedRequiredCount ||
             hasChecks != structure.hasChecks ||
             (progress == ProjectProgress.completed
@@ -114,10 +156,20 @@ final class ProjectRecord {
     // The codec has already validated the 11 base fields. Additional fields
     // outside the three structure fields indicate managed or future data.
     final documentationEnabled = fields['documentationEnabled'] == true;
+    final sourceFields = fields['source'];
+    final source =
+        fields['origin'] == 'remake' &&
+            versioned &&
+            documentationEnabled &&
+            fields.length == 16 &&
+            count != null &&
+            sourceFields is Map<String, Object?>
+        ? RemakeSource.fromMap(sourceFields)
+        : null;
     final standalone =
         fields.length ==
             (versioned
-                    ? 13
+                    ? (fields.containsKey('structureCount') ? 14 : 13)
                     : structure == null
                     ? 11
                     : 14) +
@@ -136,10 +188,12 @@ final class ProjectRecord {
       title: title,
       description: description,
       isStandalone: standalone,
+      source: source,
       documentationEnabled: documentationEnabled,
       structure: structure,
       hasVersionedStructure: versioned,
       structureHasChecks: hasChecks,
+      structureCount: count as int?,
       origin: databaseEnum(fields, 'origin', const {
         'original': ProjectOrigin.original,
         'remake': ProjectOrigin.remake,
@@ -160,6 +214,7 @@ final class ProjectRecord {
   final String title;
   final String description;
   final ProjectOrigin origin;
+  final RemakeSource? source;
   final ProjectProgress progress;
   final int completedSteps;
   final int totalSteps;
@@ -169,11 +224,13 @@ final class ProjectRecord {
   final ProjectStructure? structure;
   final bool hasVersionedStructure;
   final bool structureHasChecks;
+  final int? structureCount;
   final bool documentationEnabled;
 
   /// Presentation hints. Firestore Rules enforce eligibility on each write.
   final bool isStandalone;
-  bool get canEdit => isStandalone && progress != ProjectProgress.completed;
+  bool get canManage => isStandalone || source != null;
+  bool get canEdit => canManage && progress != ProjectProgress.completed;
   bool get isStandaloneDraft =>
       isStandalone &&
       !documentationEnabled &&
@@ -188,6 +245,7 @@ final class ProjectRecord {
     'title': title,
     'description': description,
     'origin': origin.name,
+    'source': ?source?.toMap(),
     'progressStatus': progress.wireValue,
     'completedSteps': completedSteps,
     'totalSteps': totalSteps,
@@ -195,6 +253,7 @@ final class ProjectRecord {
     if (hasVersionedStructure) ...{
       'structureVersion': 2,
       'structureHasChecks': structureHasChecks,
+      'structureCount': ?structureCount,
     } else
       ...?structure?.toMap(),
     if (documentationEnabled) 'documentationEnabled': true,

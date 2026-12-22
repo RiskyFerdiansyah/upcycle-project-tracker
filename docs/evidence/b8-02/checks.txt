@@ -1,0 +1,68 @@
+Prompt 39   2026-12-22   Synthetic local B8-02 results
+Runs overlap. Counts are per command. No hosted services or inference.
+
+flutter.bat analyze --no-pub
+No issues found! (ran in 155.0s)
+flutter.bat test --no-pub -r expanded test/design_system_test.dart test/community_discovery_test.dart test/education_test.dart
+00:09 +44: All tests passed!
+flutter.bat test --no-pub -r expanded test/design_system_test.dart test/community_discovery_test.dart test/education_test.dart test/notification_test.dart test/analytics_test.dart test/project_documentation_repository_test.dart test/project_structure_editor_test.dart test/private_project_states_test.dart test/publication_lifecycle_test.dart test/workspace_access_test.dart
+00:18 +87: All tests passed!
+flutter.bat test --no-pub -r expanded
+00:42 +203: All tests passed!
+flutter.bat test --no-pub -r expanded --dart-define=UPCYCLE_FIREBASE_ENV=demo test/public_demo_test.dart
+00:02 +6: All tests passed!
+python.exe -E -B -m unittest -v ml.test_features ml.test_service
+Ran 21 tests in 0.318s, OK.
+
+pwsh -NoProfile -File tool/b501_local.ps1 -Suite b802
+54 passed, 0 failed, 0 skipped or cancelled. 88.2119 s. Exit 0.
+Auth 39099, Firestore 38080, Storage 39199, Functions 35001, loopback.
+31 project and Storage, 11 Education, 5 notifications and 7 social tests.
+Storage null lookups at lines 11 and 15 occurred on negative checks.
+The existing firebase-functions version warning recurred (TD-003).
+
+flutter.bat build web --release --no-pub --no-web-resources-cdn --no-wasm-dry-run --csp --dart-define=UPCYCLE_FIREBASE_ENV=demo --output=.dart_tool/b802/demo/build/beta-compiled
+Built local demo. From .dart_tool/b802/demo with copies of the checkout
+firebase.beta.json, .dart_tool/package_config.json and tool/beta-icon.png
+and tool/beta-fonts in their relative locations, run
+node.exe ../../../tool/beta_web.mjs
+node.exe ../../../tool/beta_smoke.mjs
+Local package passed the existing static exclusions. 30 allowlisted files.
+Chrome 159, 1440 x 960 and 390 x 844, one headless run with synthetic data.
+Start to accessible onboarding and illustration (ms) 2935
+Enter demo to three accessible cards and cover resources (ms) 789
+Mobile wheel to third card in viewport (ms) 93
+Mobile tutorial from tap to materials semantics (ms) 269
+Desktop tutorial from tap to step semantics (ms) 490
+PASS onboarding, demo notice, profile greeting, Home and three covers
+PASS mobile navigation, prefix, empty state, category, difficulty, sorting, tutorial and direct reload
+PASS original catalog, local create, edit, material, tool, step, checklist, completion, reload, reopen and eligible deletion
+PASS reset after refresh and disabled account, education and remake URLs
+PASS no console warnings, errors, failed loads, cross-origin or non-GET requests. Distinct paths: 23
+Measurements include harness polling, rendering and local machine load.
+The two tutorial timings have different end conditions. No threshold inferred.
+
+Bundled source  https://github.com/google/fonts/tree/main/ofl/plusjakartasans
+PlusJakartaSans[wght].ttf  176288 bytes, version 2.071, wght 200 to 800
+SHA-256  89b3fb38aa0d275d7a731d0d817a4f1622b316b4d7fbdecf02ee9099ff68bc8
+OFL.txt SHA-256  995c7199cab65954f545996326755daee7b63cc6b42b06c13da1f9502ab08a99
+
+flutter.bat build web --no-pub --no-web-resources-cdn --output .dart_tool/b802/web --dart-define=UPCYCLE_FIREBASE_ENV=emulator --dart-define=UPCYCLE_FIREBASE_AUTH_PORT=39099 --dart-define=UPCYCLE_FIREBASE_FIRESTORE_PORT=38080 --dart-define=UPCYCLE_FIREBASE_STORAGE_PORT=39199 --dart-define=UPCYCLE_FIREBASE_FUNCTIONS_PORT=35001 --no-wasm-dry-run
+Built local emulator package.
+pwsh -NoProfile -File tool/b501_local.ps1 -Suite b802chrome
+Chrome 159, desktop Teaching 1040 x 900, compact Learning and projects 390 x 844.
+Teaching tab Classes heading true selected true
+Teaching tab Home heading true selected true
+PASS desktop Teaching paired class cards, Classes and Home
+PASS teaching inbox opened authorized assignment without disclosing learner identity in the notice
+PASS learner inbox omitted grade and feedback, persisted read state
+PASS saved two settings from shared Community inbox
+PASS fresh browser restored preferences, masked existing Community preview and retained read status
+PASS removal cleared learner target, Community remained available
+PASS Profile conflict recovery discarded stale draft, preserved concurrent changes and opened own projects
+PASS compact private picker, preview, save, list, edit and fresh authenticated Storage read
+PASS isolated Chrome {"auth":24,"firestore":69,"storage":11,"functions":40,"staticSdk":16}
+Script exited successfully (code 0). No unexpected origins or browser exceptions.
+The image check used the bundled demo garden cover in the signed-in
+emulator build. A fresh Chrome profile made another Storage request.
+No personal gallery content or production service was used.

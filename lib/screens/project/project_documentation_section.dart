@@ -51,6 +51,7 @@ class _ProjectDocumentationSectionState
   String? _error;
 
   void _refresh() {
+    ref.invalidate(projectCoverProvider(_key));
     ref.invalidate(projectDocumentationProvider(_key));
     if (!_project.documentationEnabled) {
       ref.invalidate(privateProjectsProvider(widget.accountId));
@@ -209,8 +210,6 @@ class _ProjectDocumentationSectionState
             ),
           ),
         if (ready || _busy) ...[
-          if (cover?.mediaId case final id?)
-            _JournalImage(document: _key, mediaId: id, label: 'Project cover'),
           Wrap(
             spacing: AppSpacing.sm,
             children: [
@@ -383,6 +382,71 @@ class _HistoryState extends ConsumerState<_History> {
   }
 }
 
+class PrivateProjectCover extends ConsumerWidget {
+  const PrivateProjectCover({
+    required this.document,
+    this.thumbnail = false,
+    super.key,
+  });
+  final DocumentationKey document;
+  final bool thumbnail;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cover = projectCoverProvider(document);
+    final current = ref.watch(cover);
+    final id = current.asData?.value?.mediaId;
+    if (!thumbnail) {
+      return id == null
+          ? const SizedBox.shrink()
+          : _JournalImage(
+              document: document,
+              mediaId: id,
+              label: 'Project cover',
+            );
+    }
+    final provider = id == null
+        ? null
+        : projectDocumentImageProvider((key: document, mediaId: id));
+    final image = provider == null ? null : ref.watch(provider);
+    final bytes = image?.asData?.value;
+    final retry = IconButton(
+      tooltip: 'Retry cover image',
+      icon: const Icon(Icons.refresh),
+      onPressed: () =>
+          provider == null ? ref.invalidate(cover) : ref.invalidate(provider),
+    );
+    return SizedBox.square(
+      dimension: 52,
+      child: current.hasError || image?.hasError == true
+          ? retry
+          : current.isLoading || image?.isLoading == true
+          ? const Center(
+              child: SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: 'Loading cover',
+                ),
+              ),
+            )
+          : bytes == null
+          ? const Icon(Icons.folder_outlined)
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image(
+                image: ref.watch(
+                  privateImageProvider((bytes: bytes, thumbnail: true)),
+                ),
+                fit: BoxFit.cover,
+                semanticLabel: 'Private project cover',
+                errorBuilder: (_, _, _) => retry,
+              ),
+            ),
+    );
+  }
+}
+
 class _JournalImage extends ConsumerWidget {
   const _JournalImage({
     required this.document,
@@ -408,22 +472,26 @@ class _JournalImage extends ConsumerWidget {
         icon: const Icon(Icons.refresh_rounded),
         label: const Text('Retry image'),
       ),
-      data: (bytes) => _ImagePreview(bytes: bytes, label: label),
+      data: (bytes) => ProjectImagePreview(bytes: bytes, label: label),
     );
   }
 }
 
-class _ImagePreview extends StatelessWidget {
-  const _ImagePreview({required this.bytes, required this.label});
+class ProjectImagePreview extends ConsumerWidget {
+  const ProjectImagePreview({
+    required this.bytes,
+    required this.label,
+    super.key,
+  });
 
   final Uint8List bytes;
   final String label;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: const BorderRadius.all(Radius.circular(12)),
-    child: Image.memory(
-      bytes,
+  Widget build(BuildContext context, WidgetRef ref) => ClipRRect(
+    borderRadius: AppRadius.input,
+    child: Image(
+      image: ref.watch(privateImageProvider((bytes: bytes, thumbnail: false))),
       width: 420,
       height: 170,
       fit: BoxFit.contain,
@@ -568,7 +636,10 @@ class _DocumentationDialogState extends ConsumerState<_DocumentationDialog> {
                     : 'Enter a note up to 2,000 characters or add a photo.',
               ),
             if (_image case final image?)
-              _ImagePreview(bytes: image.bytes, label: 'Selected image preview')
+              ProjectImagePreview(
+                bytes: image.bytes,
+                label: 'Selected image preview',
+              )
             else if (_hasExisting)
               const Text('Current image is attached.'),
             if (widget.imagesAvailable)

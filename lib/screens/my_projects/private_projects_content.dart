@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/app_configuration.dart';
 import '../../app/destinations.dart';
 import '../../core/database/database_types.dart';
 import '../../features/projects/application/private_project_providers.dart';
@@ -10,6 +11,7 @@ import '../../layouts/page_gutter.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/async_content.dart';
 import '../project/private_project_feedback.dart';
+import '../project/project_documentation_section.dart';
 
 class PrivateProjectsContent extends ConsumerWidget {
   const PrivateProjectsContent({required this.accountId, super.key});
@@ -148,7 +150,11 @@ class _ProjectPageListState extends ConsumerState<_ProjectPageList> {
               'Your private projects',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            subtitle: const Text('Confirmed by the database'),
+            subtitle: const Text(
+              publicDemo
+                  ? 'Demo projects in this browser'
+                  : 'Confirmed by the database',
+            ),
             trailing: IconButton(
               onPressed: widget.onRefresh,
               icon: const Icon(Icons.refresh_rounded),
@@ -182,7 +188,16 @@ class _ProjectPageListState extends ConsumerState<_ProjectPageList> {
         return Card(
           key: ValueKey(project.key.id),
           child: ListTile(
-            leading: const Icon(Icons.folder_outlined),
+            leading:
+                !publicDemo && project.documentationEnabled && project.canManage
+                ? PrivateProjectCover(
+                    document: (
+                      accountId: widget.accountId,
+                      project: project.key,
+                    ),
+                    thumbnail: true,
+                  )
+                : const Icon(Icons.folder_outlined),
             title: Text(
               projectTitle(project),
               maxLines: 1,

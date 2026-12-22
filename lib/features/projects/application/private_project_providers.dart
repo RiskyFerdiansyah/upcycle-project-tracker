@@ -2,17 +2,31 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/app_configuration.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/database/database_types.dart';
 import '../../../core/firebase/firebase_services.dart';
 import '../../auth/application/session_controller.dart';
+import '../../demo/demo_projects.dart';
 import '../data/firestore_project_repository.dart';
 import '../data/trusted_project_structure.dart';
 import '../domain/project_record.dart';
 import '../domain/project_repository.dart';
 
+final demoProjectsProvider = Provider<DemoProjects>((ref) {
+  final repo = DemoProjects();
+  ref.onDispose(repo.persistent.dispose);
+  return repo;
+});
+
 final privateProjectRepositoryProvider = FutureProvider.autoDispose
     .family<ProjectRepository, String>((ref, uid) async {
+      if (publicDemo) {
+        if (uid != demoUid) {
+          throw const DatabaseFailure(DatabaseIssue.permissionDenied);
+        }
+        return ref.watch(demoProjectsProvider);
+      }
       final services = ref.watch(firebaseServicesProvider).asData?.value;
       final configuration = services?.configuration;
       final auth = services?.auth;
@@ -32,12 +46,9 @@ final privateProjectRepositoryProvider = FutureProvider.autoDispose
           uid,
           () => accountActive ? auth.currentUser?.uid : null,
         );
-        final changes = auth.authStateChanges().listen(
-          (user) {
-            if (user?.uid != uid) accountActive = false;
-          },
-          onError: (Object _) => accountActive = false,
-        );
+        final changes = auth.authStateChanges().listen((user) {
+          if (user?.uid != uid) accountActive = false;
+        }, onError: (Object _) => accountActive = false);
         ref.onDispose(() {
           accountActive = false;
           unawaited(changes.cancel());
@@ -121,8 +132,9 @@ final class PrivateProjectActions {
   Future<void> update(
     String uid,
     ProjectRecord project,
-    ProjectDraft draft,
-  ) async {
+    ProjectDraft draft, {
+    bool deferRefresh = false,
+  }) async {
     await _withRepository(
       uid,
       (repository) => repository.updateProject(
@@ -131,7 +143,9 @@ final class PrivateProjectActions {
         expectedRevision: project.revision,
       ),
     );
-    _refresh(uid, project.key.id);
+    // Refreshing the detail provider rebuilds the editor. Keep the selected
+    // bytes alive until the separate private cover write has been resolved.
+    if (!deferRefresh) _refresh(uid, project.key.id);
   }
 
   Future<void> setStepChecked(

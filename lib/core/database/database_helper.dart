@@ -1,5 +1,17 @@
 import 'database_types.dart';
 
+abstract interface class EducationMonitor {
+  Stream<Map<String, Object?>?> educationAccess(String uid);
+}
+
+abstract interface class InteractionMonitor {
+  Stream<int?> interactionSequence(String id, int version);
+}
+
+abstract interface class PublicationMonitor {
+  Stream<int?> activeVersion(String id);
+}
+
 abstract interface class DatabaseHelper {
   Future<void> create(DocumentKey key, Map<String, Object?> fields);
 

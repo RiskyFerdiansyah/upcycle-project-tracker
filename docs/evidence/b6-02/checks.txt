@@ -1,0 +1,83 @@
+21 December 2026. Selected results of the final runs. See README.md for the setup correction.
+
+flutter.bat test --no-pub -r expanded test/assignment_test.dart test/education_test.dart test/workspace_access_test.dart test/routing_session_test.dart test/firestore_database_helper_test.dart
+00:16 +46: All tests passed!
+
+flutter.bat analyze --no-pub
+No issues found! (ran in 11.2s)
+
+flutter.bat test --no-pub -r expanded
+00:32 +160: All tests passed!
+
+flutter.bat test --no-pub -r expanded --test-randomize-ordering-seed=12345
+00:32 +160: All tests passed!
+
+flutter.bat test --no-pub -r expanded --test-randomize-ordering-seed=103
+00:33 +160: All tests passed!
+
+flutter.bat test --no-pub -r expanded --dart-define=UPCYCLE_FIREBASE_ENV=demo test/public_demo_test.dart
+00:02 +5: All tests passed!
+
+Emulator web build
+√ Built .dart_tool\b602\web
+
+Focused assignment and project linking before submissions
+✔ educator-only validated brief, private draft, idempotent create and one concurrent edit (13692.3666ms)
+✔ all variants enforce project origin, owner, class, revision, exclusivity and publication barriers (10765.6255ms)
+✔ paging, deadline, published project exclusion, removal and archived class freeze (3098.7621ms)
+ℹ pass 3
+ℹ fail 0
++  Script exited successfully (code 0)
+
+Focused assignments with submissions
+ℹ pass 7
+ℹ fail 0
++  Script exited successfully (code 0)
+
+Combined b602 suite. Education, assignments, Community, remakes and legacy groups, in order.
+✔ educator-only validated brief, private draft, idempotent create and one concurrent edit (5252.2222ms)
+✔ all variants enforce project origin, owner, class, revision, exclusivity and publication barriers (10064.3487ms)
+✔ paging, deadline, published project exclusion, removal and archived class freeze (3080.8689ms)
+✔ preview binds exact revisions, parallel confirmation converges, immutable history and synthetic event keys (6041.6126ms)
+✔ private submissions reject peers, foreign staff, removed students, revoked owners and direct writes (2124.5764ms)
+✔ changed project, expired deadline and closed assignment cannot commit a stale preview (1249.7436ms)
+✔ archived evidence is readable to its owner, corruption is rejected and it cannot be revised (1202.4596ms)
+✔ versioned drafts stay managed and concurrent links cannot reserve one project twice (8051.0179ms)
+✔ 240-row multibyte project round trips across immutable parts without private logs or photos (1439.2482ms)
+!  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory.
+ℹ tests 13
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+Capacity evidence: 240 rows, 6 parts, 1164956 bytes
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 12
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 57
+ℹ pass 57
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
++  Script exited successfully (code 0)
+
+Chrome b602chrome
+Chrome/159.0.8154.59
+PASS educator created a private brief, published it and saw an empty submission list
+PASS student linked a private project, confirmed preview and opened the protected project
+PASS fresh educator session sees original evidence after working project change
+PASS live revocation cleared history while another class remained, one immutable version and one synthetic event
+PASS loopback Chrome {"auth":24,"firestore":30,"storage":0,"functions":36,"staticSdk":16}
++  Script exited successfully (code 0)

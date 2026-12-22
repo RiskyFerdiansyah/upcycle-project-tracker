@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'app_tokens.dart';
 
-/// Uses Flutter's platform typography. Plus Jakarta Sans remains the target
-/// once the local font assets and their license are verified.
+/// One local variable font covers all approved weights, including on the web.
 abstract final class AppTypography {
+  static const family = 'Plus Jakarta Sans';
   static const display = TextStyle(
     color: AppColors.primary,
     fontSize: 32,
@@ -60,6 +60,7 @@ abstract final class AppTypography {
     headlineSmall: pageTitle,
     titleLarge: sectionTitle,
     titleMedium: cardTitle,
+    titleSmall: button,
     bodyLarge: body,
     bodyMedium: bodyCompact,
     bodySmall: supporting,

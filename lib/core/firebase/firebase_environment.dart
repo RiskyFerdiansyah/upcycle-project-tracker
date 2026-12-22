@@ -63,12 +63,13 @@ class FirebaseEnvironment {
   final String functionsPort;
 
   bool get isPrototype => selection == 'prototype';
+  bool get isDemo => selection == 'demo';
 
   FirebaseEmulatorConfiguration? resolve({
     required bool isWeb,
     required TargetPlatform platform,
   }) {
-    if (isPrototype) return null;
+    if (isPrototype || isDemo) return null;
     if (selection != 'emulator') {
       throw const FirebaseSetupFailure(FirebaseSetupIssue.invalidEnvironment);
     }

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -81,19 +82,34 @@ typedef DocumentationSnapshot = ({
   DatabasePage<ProjectDocumentation> history,
 });
 
+// List items and editors need only the private cover, never the progress log.
+final projectCoverProvider = FutureProvider.autoDispose
+    .family<ProjectDocumentation?, DocumentationKey>((ref, key) async {
+      final repository = await ref.watch(
+        projectDocumentationRepositoryProvider(key.accountId).future,
+      );
+      final cover = await repository.readCover(key.project);
+      if (!cover.metadata.isServerConfirmed) {
+        throw const DatabaseFailure(DatabaseIssue.unavailable);
+      }
+      return cover.value;
+    }, retry: (_, _) => null);
+
 final projectDocumentationProvider = FutureProvider.autoDispose
     .family<DocumentationSnapshot, DocumentationKey>((ref, key) async {
       final repository = await ref.watch(
         projectDocumentationRepositoryProvider(key.accountId).future,
       );
-      final cover = repository.readCover(key.project);
+      if (!ref.mounted) {
+        throw const DatabaseFailure(DatabaseIssue.accountChanged);
+      }
+      final cover = ref.watch(projectCoverProvider(key).future);
       final history = repository.readHistory(key.project);
       final (image, logs) = await (cover, history).wait;
-      if (!image.metadata.isServerConfirmed ||
-          !logs.metadata.isServerConfirmed) {
+      if (!logs.metadata.isServerConfirmed) {
         throw const DatabaseFailure(DatabaseIssue.unavailable);
       }
-      return (cover: image.value, history: logs);
+      return (cover: image, history: logs);
     }, retry: (_, _) => null);
 
 final projectDocumentImageProvider = FutureProvider.autoDispose
@@ -106,3 +122,17 @@ final projectDocumentImageProvider = FutureProvider.autoDispose
       );
       return media.readImage(input.key.project, input.mediaId);
     }, retry: (_, _) => null);
+
+// Bound both axes, even for tall photos. Keep the original bytes for upload.
+// Evict only this decoded size once the last authorized view releases it.
+final privateImageProvider = Provider.autoDispose
+    .family<ResizeImage, ({Uint8List bytes, bool thumbnail})>((ref, input) {
+      final image = ResizeImage(
+        MemoryImage(input.bytes),
+        width: input.thumbnail ? 160 : 1280,
+        height: input.thumbnail ? 160 : 680,
+        policy: ResizeImagePolicy.fit,
+      );
+      ref.onDispose(image.evict);
+      return image;
+    });

@@ -4,10 +4,59 @@ import 'database_helper.dart';
 import 'database_types.dart';
 
 /// Uses the Firebase client supplied by the application bootstrap.
-final class FirestoreDatabaseHelper implements DatabaseHelper {
+final class FirestoreDatabaseHelper
+    implements
+        DatabaseHelper,
+        PublicationMonitor,
+        InteractionMonitor,
+        EducationMonitor {
   FirestoreDatabaseHelper(this._firestore);
 
   final FirebaseFirestore _firestore;
+
+  @override
+  Stream<Map<String, Object?>?> educationAccess(String uid) => _firestore
+      .collection('education_access')
+      .doc(DocumentKey(DatabaseCollection.users, uid).id)
+      .snapshots(includeMetadataChanges: true)
+      .map(
+        (doc) => doc.metadata.isFromCache || doc.metadata.hasPendingWrites
+            ? null
+            : doc.data(),
+      );
+
+  @override
+  Stream<int?> activeVersion(String id) => _firestore
+      .collection(
+        DocumentKey(DatabaseCollection.publications, id).collectionPath,
+      )
+      .where(FieldPath.documentId, isEqualTo: id)
+      .where('status', isEqualTo: 'published')
+      .limit(1)
+      .snapshots(includeMetadataChanges: true)
+      .map((page) {
+        if (page.metadata.isFromCache || page.metadata.hasPendingWrites) {
+          return null;
+        }
+        return page.docs.isEmpty
+            ? 0
+            : page.docs.single.data()['version'] as int;
+      })
+      .distinct();
+
+  @override
+  Stream<int?> interactionSequence(String id, int version) =>
+      _reference(DocumentKey(DatabaseCollection.publications, id))
+          .collection('activity')
+          .doc(version.toString())
+          .snapshots(includeMetadataChanges: true)
+          .map((value) {
+            if (value.metadata.isFromCache || value.metadata.hasPendingWrites) {
+              return null;
+            }
+            return value.data()?['sequence'] as int? ?? 0;
+          })
+          .distinct();
 
   static final _fieldName = RegExp(r'^[A-Za-z][A-Za-z0-9_]*$');
   static const _managedFields = {

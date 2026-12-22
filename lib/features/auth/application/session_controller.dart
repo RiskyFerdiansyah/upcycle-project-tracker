@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/app_configuration.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/firebase/firebase_services.dart';
+import '../../../core/firebase/trusted_callable.dart';
 import '../../profile/domain/user_record.dart';
 import '../data/demo_account.dart';
 import '../data/firebase_session_repository.dart';
@@ -18,12 +20,26 @@ final prototypeIdentityProvider = Provider<bool>(
 );
 
 final sessionRepositoryProvider = Provider<SessionRepository>((ref) {
+  // DemoScope supplies a fixed visitor. Keep the login observer out of the
+  // public build even when tree shaking retains the provider declaration.
+  if (publicDemo) throw const AuthFailure(AuthIssue.unavailable);
   if (ref.watch(prototypeIdentityProvider)) {
     return ref.watch(demoAccountProvider);
   }
+  final services = ref.watch(firebaseServicesProvider).requireValue!;
+  final config = services.configuration;
   return FirebaseSessionRepository(
-    ref.watch(firebaseServicesProvider).requireValue!.auth,
+    services.auth,
     ref.watch(databaseHelperProvider.future),
+    loginObserver:
+        config != null &&
+            config.host == '127.0.0.1' &&
+            config.authPort == 39099 &&
+            config.firestorePort == 38080 &&
+            config.functionsPort == 35001 &&
+            config.storagePort == 39199
+        ? TrustedCallable(services.auth, config, LocalCommand.education)
+        : null,
   );
 });
 

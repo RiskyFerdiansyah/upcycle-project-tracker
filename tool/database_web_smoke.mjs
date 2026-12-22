@@ -9,6 +9,17 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const [build, probe, ...options] = process.argv.slice(2);
+const journey = options.includes('--journey');
+const remakes = options.includes('--remakes');
+const social = options.includes('--social');
+const assignments = options.includes('--assignments');
+const assessment = options.includes('--assessment');
+const learning = options.includes('--learning');
+const analytics = options.includes('--analytics');
+const notifications = options.includes('--notifications');
+const education = options.includes('--education') || assignments || assessment || learning || analytics || notifications;
+const community = options.includes('--community') || journey || remakes || social || education;
+const mediaCalls = [];
 const privateCrud = options.includes('--private-crud');
 const workspace = options.includes('--workspace');
 const projectProgress = options.includes('--project-progress');
@@ -22,7 +33,7 @@ const authOrigin = emulatorOrigin('FIREBASE_AUTH_EMULATOR_HOST');
 const firestoreOrigin = emulatorOrigin('FIRESTORE_EMULATOR_HOST');
 const storageOrigin = process.env.FIREBASE_STORAGE_EMULATOR_HOST
   ? emulatorOrigin('FIREBASE_STORAGE_EMULATOR_HOST') : null;
-const functionsOrigin = versionedStructure
+const functionsOrigin = versionedStructure || community
   ? emulatorOrigin('UPCYCLE_FUNCTIONS_EMULATOR_HOST') : null;
 assert.ok(!documentation || storageOrigin, 'Media verification requires loopback Storage.');
 assert.equal(process.env.GCLOUD_PROJECT, 'demo-upcycle');
@@ -192,6 +203,20 @@ async function appRoute(route) {
   await evaluate('location.hash = ' + JSON.stringify('#' + route));
 }
 
+// A full navigation tears down the SDK, unlike an in-app route change.
+// Close the live listen channel first so unloading isn't a transport failure.
+async function leaveFirestorePage() {
+  const result = await send('Runtime.evaluate', {
+    expression: `(async () => {
+      const sdk = globalThis.firebase_firestore;
+      await sdk.disableNetwork(sdk.getFirestore(globalThis.firebase_core.getApp('demo-upcycle')));
+      return true;
+    })()`,
+    awaitPromise: true, returnByValue: true,
+  });
+  assert.equal(result.result.value, true, 'Disconnect before leaving the app');
+}
+
 function route(expected) {
   return waitFor('route ' + expected, () => evaluate(
     'location.hash.split("?")[0] === ' + JSON.stringify('#' + expected),
@@ -320,6 +345,7 @@ async function verifyAppIdentity() {
   await see('Verified');
   casePassed('App requested email verification, emulator applied the code and the account showed Verified.');
 
+  await leaveFirestorePage();
   await send('Page.reload', { ignoreCache: true });
   await enableSemantics();
   await route(direct);
@@ -331,7 +357,7 @@ async function verifyAppIdentity() {
 
   await appRoute('/community/explore');
   await route('/community/explore');
-  await field('Search projects or materials', 'first-session-only');
+  await field('Search project titles', 'first session only');
   await see('No projects found');
   await logOut();
   await appRoute(direct);
@@ -393,7 +419,8 @@ async function verifyAppIdentity() {
   assert.equal(await evaluate(elementScript(first.name, 'return true;')), null);
   await appRoute('/community/explore');
   await route('/community/explore');
-  await see('Search projects or materials');
+  await see('Search project titles');
+  await see('No published projects yet');
   assert.equal(await evaluate(elementScript('No projects found', 'return true;', null, true)), null);
   await appRoute('/education/educator/home');
   await route('/community/home');
@@ -476,8 +503,28 @@ async function verifyPrivateCrud() {
   const finalDescription = 'Fold reclaimed cardboard into a seed tray with six sections.';
   const profile = await verifyProfile(owner);
 
+  // Home preloads the owner's first page. Enter on the account route in a
+  // fresh browser so My Projects must actually make the interrupted read.
+  await signInAt(owner, owner.password, '/profile/account', true);
+  await see(owner.name);
+  // Close any existing listen channel before pausing new requests. An already
+  // open WebChannel can otherwise deliver the first page past the interceptor.
+  const reconnectFirestore = async () => {
+    const result = await send('Runtime.evaluate', {
+      expression: `(async () => {
+        const sdk = globalThis.firebase_firestore;
+        const database = sdk.getFirestore(globalThis.firebase_core.getApp('demo-upcycle'));
+        await sdk.disableNetwork(database);
+        await sdk.enableNetwork(database);
+        return true;
+      })()`,
+      awaitPromise: true, returnByValue: true,
+    });
+    assert.equal(result.result.value, true, 'Restore the local Firestore connection');
+  };
   pauseFirestore = true;
   try {
+    await reconnectFirestore();
     await appRoute(projects);
     await route(projects);
     await see('Loading your projects');
@@ -490,18 +537,7 @@ async function verifyPrivateCrud() {
     await resumeFirestore();
   }
   // Reconnect WebChannel gracefully before testing the screen's Retry action.
-  const reconnect = await send('Runtime.evaluate', {
-    expression: `(async () => {
-      const sdk = globalThis.firebase_firestore;
-      const database = sdk.getFirestore(globalThis.firebase_core.getApp('demo-upcycle'));
-      await sdk.disableNetwork(database);
-      await sdk.enableNetwork(database);
-      return true;
-    })()`,
-    awaitPromise: true,
-    returnByValue: true,
-  });
-  assert.equal(reconnect.result.value, true, 'Restore the local Firestore connection');
+  await reconnectFirestore();
   let retries = 0;
   await waitFor('server-confirmed empty list after Retry', async () => {
     if (await evaluate(elementScript('No projects yet', 'return true;', null, true))) {
@@ -556,9 +592,7 @@ async function verifyPrivateCrud() {
   const edit = detail + '/edit';
   console.log('PASS B4-01 invalid form writes nothing and repeated submit creates exactly one server draft');
 
-  // The single project card has a combined accessibility label. Click its
-  // first row in the fixed viewport after confirming the title above.
-  await click(330, 175);
+  await tap(originalTitle, undefined, true);
   await route(detail);
   await see('Private draft');
   await screenshot('06-read-details.png');
@@ -616,8 +650,8 @@ async function verifyPrivateCrud() {
 
   await appRoute('/community/explore');
   await route('/community/explore');
-  await see('Tin Can Planter');
-  await field('Search projects or materials', finalTitle);
+  await see('Explore projects');
+  await field('Search project titles', finalTitle);
   await see('No projects found');
   await screenshot('11-gallery-excludes-draft.png');
   await logOut();
@@ -831,6 +865,7 @@ async function verifyWorkspace() {
   let navigation = 0;
 
   async function load(destination) {
+    await leaveFirestorePage();
     await send('Page.navigate', { url: origin + '/?workspace=' + ++navigation + '#' + destination });
     await enableSemantics();
   }
@@ -1115,15 +1150,15 @@ async function cleanupProjectChildren(uid, id) {
   }
 }
 
-async function chooseLocalImage(fixture) {
+async function chooseLocalImage(fixture, button = 'Choose image', ready = 'Selected image preview') {
   fileChooserNode = undefined;
   await send('DOM.enable');
   await send('Page.setInterceptFileChooserDialog', { enabled: true });
   try {
-    await tap('Choose image', 'button');
+    await tap(button, 'button');
     const backendNodeId = await waitFor('browser image chooser', () => fileChooserNode);
     await send('DOM.setFileInputFiles', { files: [fixture], backendNodeId });
-    await see('Selected image preview');
+    await see(ready);
   } finally {
     await send('Page.setInterceptFileChooserDialog', { enabled: false });
   }
@@ -1334,14 +1369,32 @@ async function startBrowser() {
       else call?.resolve(message.result);
     }
     if (message.method === 'Runtime.exceptionThrown') {
-      errors.push(message.params.exceptionDetails.text);
+      const exception = message.params.exceptionDetails;
+      if (privateCrud) console.error('Uncaught browser exception', exception.exception?.className,
+        exception.stackTrace?.callFrames?.slice(0, 3).map(frame => [frame.functionName, frame.lineNumber]));
+      errors.push(exception.text);
+      if (journey && exception.exception?.objectId) {
+        void send('Runtime.callFunctionOn', {
+          objectId: exception.exception.objectId,
+          functionDeclaration: 'function() {return [String(this),String(this.stack).slice(0,1700)]}',
+          returnByValue: true,
+        }).then(r => console.error('Journey failure', r.result.value)).catch(() => {});
+      }
+      if (journey) console.error('Runtime exception', exception.exception?.description?.slice(0, 1200),
+        exception.stackTrace?.callFrames?.slice(0, 4).map(c => [c.functionName, c.lineNumber]));
     }
     if (message.method === 'Page.fileChooserOpened') fileChooserNode = message.params.backendNodeId;
     if (message.method !== 'Fetch.requestPaused') return;
     const { requestId, request } = message.params;
     const url = new URL(request.url);
     if (url.origin === authOrigin) observations.auth++;
-    if (url.origin === functionsOrigin) observations.functions++;
+    if (url.origin === functionsOrigin) {
+      observations.functions++;
+      if (journey && request.postData?.includes('"operation":"image"')) {
+        const { slot, version } = JSON.parse(request.postData).data;
+        mediaCalls.push(version + '/' + slot);
+      }
+    }
     if (url.origin === storageOrigin) {
       observations.storage++;
       if (url.searchParams.has('token')) blocked.add('private Storage download URL');
@@ -1382,6 +1435,8 @@ async function startBrowser() {
       return;
     }
     if (!allowed) {
+      if (privateCrud) console.error('Unexpected origin', url.origin,
+        url.pathname === '/images/cleardot.gif' ? 'cleardot.gif' : 'other', 'after identity case', uiCases);
       blocked.add(url.origin);
     }
     void (allowed
@@ -1400,8 +1455,116 @@ async function startBrowser() {
   });
 }
 
+async function verifyCommunity() {
+  const fixtures = await import('./publication_fixtures.mjs');
+  const reader = await fixtures.person('Sam');
+  await fixtures.gallery();
+  const resize = async (width, height) => {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await delay(650);
+  };
+  await resize(1440, 960);
+  await send('Page.navigate', { url: origin + '/#/community/home' });
+  await route('/auth/login');
+  await enableSemantics();
+  await see('Welcome back');
+  await enterSignIn(reader.email, reader.password);
+  await tap('Login', 'button');
+  await route('/community/home');
+  await see('By Aina Noor');
+  await see('By Mei Lim');
+  await see('By Ravi Tan');
+  await see('Project cover for Tin can succulent garden');
+  await see('Project cover for Denim market tote');
+  await see('Project cover for Cardboard desk organiser');
+  await delay(800);
+  await screenshot('desktop-home.png');
+  await resize(390, 844);
+  await screenshot('mobile-home.png');
+  await tap('Explore', undefined, true);
+  await route('/community/explore');
+  await see('Search project titles');
+  await see('Project cover for Tin can succulent garden');
+  await delay(600);
+  await screenshot('mobile-explore.png');
+  await resize(1440, 960);
+  await see('Project cover for Denim market tote');
+  await delay(600);
+  await screenshot('desktop-explore.png');
+  await field('Search project titles', 'tIN ca');
+  await see('Title A–Z');
+  await see('By Aina Noor');
+  await see('Project cover for Tin can succulent garden');
+  await delay(400);
+  assert.equal(await evaluate(elementScript('Denim market tote', 'return true;', null, true)), null);
+  await screenshot('desktop-prefix.png');
+  await field('Search project titles', 'absent');
+  await see('No projects found');
+  await tap('Clear filters', 'button');
+  await see('Denim market tote');
+  await tap('Garden', undefined, true);
+  await see('By Aina Noor');
+  await delay(600);
+  assert.equal(await evaluate(elementScript('By Mei Lim', 'return true;', null, true)), null);
+  await tap('By Aina Noor', undefined, true);
+  await see('Final result for Tin can succulent garden');
+  await see('Project cover for Tin can succulent garden');
+  await see('Paintbrush');
+  await see('Prepare the tins');
+  await delay(600);
+  await screenshot('desktop-detail.png');
+  await resize(390, 844);
+  await screenshot('mobile-detail.png');
+  assert.ok(observations.functions > 0 && observations.firestore > 0 && observations.auth > 0);
+  assert.equal(observations.storage, 0);
+  assert.equal(blocked.size, 0);
+  assert.equal(errors.length, 0);
+  console.log('PASS B5-01 multi-creator Home, Explore, prefix, empty, reset, category, tutorial and photos');
+  console.log('PASS loopback transport ' + JSON.stringify(observations));
+}
+
 try {
   await startBrowser();
+  if (notifications) {
+    const { verifyNotifications } = await import('./notification_journey.mjs');
+    await verifyNotifications({send,origin,route,enableSemantics,see,enterSignIn,tap,delay,field,chooseLocalImage,
+      appRoute,signInAt,screenshot,observations,blocked,errors,evaluate,elementScript});
+  } else if (analytics) {
+    const { verifyAnalytics } = await import('./analytics_journey.mjs');
+    await verifyAnalytics({send,origin,route,enableSemantics,see,enterSignIn,tap,delay,
+      appRoute,signInAt,screenshot,observations,blocked,errors,evaluate,elementScript});
+  } else if (learning) {
+    const {verifyLearning}=await import('./learning_journey.mjs');
+    await verifyLearning({send,origin,route,enableSemantics,see,enterSignIn,tap,delay,chooseLocalImage,
+      appRoute,signInAt,screenshot,observations,blocked,errors,evaluate,elementScript});
+  } else if (assessment) {
+    const { verifyAssessment } = await import('./assessment_journey.mjs');
+    await verifyAssessment({send,origin,route,enableSemantics,see,enterSignIn,tap,delay,
+      signInAt,screenshot,observations,blocked,errors,evaluate,elementScript});
+  } else if (assignments) {
+    const { verifyAssignments } = await import('./assignment_journey.mjs');
+    await verifyAssignments({send,origin,route,enableSemantics,see,enterSignIn,tap,delay,
+      appRoute,signInAt,screenshot,observations,blocked,errors,evaluate,elementScript});
+  } else if (education) {
+    const { verifyEducation } = await import('./education_journey.mjs');
+    await verifyEducation({ send, origin, route, enableSemantics, see, enterSignIn, tap, delay, field,
+      appRoute, signInAt, screenshot, observations, blocked, errors, evaluate, elementScript });
+  } else if (social) {
+    const { verifySocial } = await import('./social_journey.mjs');
+    await verifySocial({ send, origin, route, enableSemantics, see, enterSignIn, tap, delay, field,
+      appRoute, signInAt, screenshot, observations, blocked, errors, evaluate, elementScript });
+  } else if (remakes) {
+    const { verifyRemakes } = await import('./remakes_journey.mjs');
+    await verifyRemakes({ send, origin, route, enableSemantics, see, enterSignIn, tap, delay, field,
+      appRoute, signInAt, screenshot, observations, blocked, errors });
+  } else if (journey) {
+    const { verifyJourney } = await import('./publication_journey.mjs');
+    await verifyJourney({ send, origin, route, enableSemantics, see, enterSignIn, tap, delay, field,
+      ownedProjects, appRoute, chooseLocalImage, signInAt, screenshot, logOut, getProject, evidence,
+      observations, blocked, errors, evaluate, elementScript, mediaCalls });
+  } else if (community) {
+    await verifyCommunity();
+  } else {
   await verifyAppIdentity();
   assert.equal(uiCases, 8);
   if (privateCrud) await verifyPrivateCrud();
@@ -1410,6 +1573,7 @@ try {
   if (versionedStructure) await verifyVersionedStructure();
   if (workspace) await verifyWorkspace();
 
+  await leaveFirestorePage();
   await send('Page.navigate', { url: origin + '/probe/' });
   const status = await waitFor('Firebase SDK probe result', () => evaluate('globalThis.upcycleDatabaseProbeResult'), 90000);
   console.log(status);
@@ -1419,20 +1583,22 @@ try {
   if (documentation) assert.ok(observations.storage > 0, 'App made loopback Storage requests');
   if (versionedStructure) assert.ok(observations.functions > 0, 'App made loopback Functions requests');
   assert.equal(blocked.size, 0, 'Browser tried to contact an unexpected network origin');
+  assert.equal(errors.length, 0, 'Browser raised an uncaught exception');
   console.log('PASS Local Auth and Firestore transport evidence: ' + JSON.stringify(observations));
   console.log('PASS No hosted Firebase service requests.');
   await screenshot('web-database-probe.png');
+  }
 } catch (error) {
   console.error(error.stack);
   console.error('Transport observations: ' + JSON.stringify(observations));
   console.error('Blocked origins: ' + [...blocked].join(', '));
   console.error('Browser errors: ' + [...new Set(errors)].join(', '));
   console.error(chromeOutput);
-  if (ws?.readyState === WebSocket.OPEN) await screenshot('web-diagnostic.png').catch(() => {});
+  if (!education && ws?.readyState === WebSocket.OPEN) await screenshot('web-diagnostic.png').catch(() => {});
   process.exitCode = 1;
 } finally {
   try {
-    await cleanAuthFixtures();
+    if (!community) await cleanAuthFixtures();
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

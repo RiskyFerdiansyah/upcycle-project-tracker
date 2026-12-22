@@ -5,6 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../app/destinations.dart';
 import '../../core/database/database_types.dart';
 import '../../features/auth/application/session_controller.dart';
+import '../../features/education/application/education_providers.dart';
+import '../../features/education/domain/classroom.dart';
+import '../../features/education/presentation/dashboard.dart';
+import '../../features/education/presentation/forms.dart';
 import '../../features/profile/application/account_profile_controller.dart';
 import '../../features/profile/domain/user_record.dart';
 import '../../features/profile/domain/user_repository.dart';
@@ -156,6 +160,13 @@ class EducationWorkspaceScreen extends ConsumerWidget {
       );
     }
     final learning = active == EducationContext.learning;
+    if (ref.watch(isolatedEducationProvider)) {
+      final role = learning ? ClassRole.student : ClassRole.educator;
+      return EducationDashboard(
+        role,
+        key: ValueKey((ref.watch(activeSessionProvider)?.accountId, role)),
+      );
+    }
     return _WorkspacePage(
       title: learning ? 'Learning' : 'Teaching',
       children: [
@@ -194,6 +205,7 @@ class EducationAccessScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final access = resolvedWorkspaceAccess(ref.watch(workspaceAccessProvider));
+    final grant = ref.watch(educationAccessProvider).asData?.value;
     return _WorkspacePage(
       title: 'Education access',
       back: () => AppRoute.workspaces.popOrGo(context),
@@ -201,7 +213,12 @@ class EducationAccessScreen extends ConsumerWidget {
         if (access == null)
           AsyncContent.loading(message: 'Checking Education access'),
         Text('Learning', style: Theme.of(context).textTheme.titleLarge),
-        if (access?.learning == true)
+        if (grant != null)
+          JoinClass(
+            grant.recipient,
+            key: ValueKey(ref.watch(activeSessionProvider)?.accountId),
+          )
+        else if (access?.learning == true)
           const Text('Your account can open Learning.')
         else ...[
           for (final method in StudentActivationMethod.values)

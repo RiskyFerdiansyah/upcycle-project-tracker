@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/firebase/firebase_services.dart';
 import '../../auth/application/session_controller.dart';
+import '../../education/application/education_providers.dart';
 import '../data/firebase_workspace_access.dart';
 import '../domain/workspace_access.dart';
 
@@ -40,9 +41,16 @@ final workspaceAccessProvider = Provider<AsyncValue<WorkspaceAccess>>((ref) {
   final uid = ref.watch(
     activeSessionProvider.select((session) => session?.accountId),
   );
-  return uid == null
-      ? const AsyncData(noEducationAccess)
-      : ref.watch(workspaceClaimsProvider(uid));
+  if (uid == null) return const AsyncData(noEducationAccess);
+  final claims = ref.watch(workspaceClaimsProvider(uid));
+  if (!ref.watch(isolatedEducationProvider)) return claims;
+  final signal = ref.watch(educationAccessProvider);
+  if (signal.isLoading || claims.isLoading) return const AsyncLoading();
+  final access = signal.asData?.value;
+  return AsyncData((
+    learning: (access?.learningCount ?? 0) > 0,
+    teaching: access?.educator == true && claims.asData?.value.teaching == true,
+  ));
 });
 
 WorkspaceAccess? resolvedWorkspaceAccess(AsyncValue<WorkspaceAccess> access) {

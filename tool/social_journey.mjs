@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { db, person, fixture, publish, call, ok, close } from './publication_fixtures.mjs';
+
+export async function verifySocial({ send, origin, route, enableSemantics, see, enterSignIn, tap,
+  delay, field, appRoute, signInAt, screenshot, observations, blocked, errors, evaluate, elementScript }) {
+  assert.equal(process.env.B501_SUITE,'b503chrome');
+  const home='/community/home';
+  const resize=async(width,height)=>{
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    await delay(700);
+  };
+  const snap=async(name)=>{await delay(600);await screenshot(name+'.png');};
+  const go=async(path)=>{await appRoute(path);await route(path);await delay(500);};
+  const button=async(label)=>{await tap(label,'button');await delay(700);};
+  const text=async(label)=>{await tap(label,undefined,true);await delay(650);};
+  const absent=async(label)=>assert.equal(await evaluate(elementScript(label,'return true;',null,true)),null);
+  try {
+    const maker=await person('Aina Noor'), member=await person('Sam Lee'), reviewer=await person('Ravi Tan');
+    await db.doc('community_reviewers/'+reviewer.uid).create({active:true,scope:'synthetic-community'});
+    await publish(await fixture(member,1));
+    const f=await fixture(maker);
+    const {publicationId,version}=await publish(f);
+    const details='/community/publications/'+publicationId;
+    const summary=async()=>ok(await call(member.token,{operation:'socialState',publicationId,version}));
+    await resize(1180,944);
+    await send('Page.navigate',{url:origin+'/#'+home});
+    await route('/auth/login');await enableSemantics();await see('Welcome back');
+    await enterSignIn(member.email,member.password);await button('Login');await route(home);
+    await see('Project cover for Tin can succulent garden');await see('Project cover for Denim market tote');
+    await see('Like (0)');await see('Follow');await absent('Review reports');
+    await snap('01-home');
+    await go('/community/explore');await see('Search project titles');await see('By Aina Noor');
+    await see('Project cover for Denim market tote');await snap('02-explore');
+    await text('By Aina Noor');await see('View portfolio');
+    await see('Final result for Tin can succulent garden');
+    await button('Like (0)');await see('Unlike (1)');await button('Follow');await see('Unfollow');
+    await snap('03-interactions');
+    await text('View portfolio');await see('1 follower');await see('Project cover for Tin can succulent garden');
+    await absent('PRIVATE BIO');await absent('Denim market tote');await snap('04-portfolio');
+    await go(details);await button('Comments (0)');
+    await see('No comments yet');await field('Add a comment','A weekend idea for our windowsill.');
+    await button('Post comment');await see('Edit comment');await text('Edit comment');
+    await field('Edit your comment','I used three old tea tins for mine.');await button('Save changes');await see('Edited');
+    await resize(390,844);await snap('05-comment');
+    assert.equal((await summary()).comments,1);
+    console.log('PASS Home, Explore, Like, Follow, filtered portfolio, post and edit');
+    await signInAt(member,member.password,home,true);
+    await resize(440,910);await see('Unlike (1)');await see('Unfollow');
+    await see('Project cover for Tin can succulent garden');await snap('06-mobile-home');
+    await button('Following');await see('Latest project');await see('Aina Noor');
+    await go('/community/review');await see('Restricted access');
+    console.log('PASS persisted counts, follows and denied member review route');
+    await signInAt(maker,maker.password,home,true);await resize(510,790);
+    await button('Notifications');await see('Sam Lee commented on your project');
+    await see('Sam Lee liked your project');await see('Sam Lee followed you');
+    await text('Mark as read');await see('Read');await snap('07-inbox');
+    await text('Sam Lee commented on your project');await button('Comments (1)');
+    await see('I used three old tea tins for mine.');await absent('Edit comment');
+    await text('Report comment');await text('Spam');await snap('08-report');await button('Send report');
+    await see('Report sent for review');
+    console.log('PASS recipient inbox, read marker and comment report');
+    await signInAt(reviewer,reviewer.password,home,true);await resize(700,760);
+    await button('Review reports');await see('I used three old tea tins for mine.');
+    await see('Remove comment');await snap('09-review');
+    await button('Remove comment');await field('Decision reason','Synthetic test of comment removal.');
+    await button('Confirm decision');await see('No open reports.');
+    await text('Decision history');await see('Synthetic test of comment removal.');
+    await delay(1500);await snap('10-history');
+    assert.equal((await summary()).comments,0);
+    console.log('PASS reviewer decision, protected history and corrected count');
+    await signInAt(member,member.password,home,true);
+    await go(details);await see('Comments (0)');await button('Unlike (1)');await see('Like (0)');
+    await button('Unfollow');await see('Follow');
+    const current=await summary();
+    assert.equal(current.followers,0);assert.equal(current.likes,0);
+    await button('Recreate');await button('Continue');await see('Private remake of');
+    console.log('PASS unlike, unfollow and remake from published tutorial');
+    assert.equal(observations.storage,0);
+    assert.equal(blocked.size,0);assert.equal(errors.length,0);
+    console.log('PASS loopback Chrome',JSON.stringify(observations));
+  } finally { await close(); }
+}

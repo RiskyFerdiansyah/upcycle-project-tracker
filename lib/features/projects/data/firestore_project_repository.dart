@@ -157,7 +157,7 @@ final class FirestoreProjectRepository implements ProjectRepository {
   @override
   Future<void> reopenProject(ProjectRecord project) => _scope.run(() async {
     if (project.owner.id != _scope.uid ||
-        !project.isStandalone ||
+        !project.canManage ||
         project.progress != ProjectProgress.completed) {
       throw const DatabaseFailure(DatabaseIssue.permissionDenied);
     }

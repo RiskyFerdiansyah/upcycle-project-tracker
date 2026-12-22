@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app/app_configuration.dart';
 import '../models/project.dart';
 import '../theme/app_tokens.dart';
 
@@ -77,7 +78,9 @@ class ProjectCard extends StatelessWidget {
               const SizedBox(width: AppSpacing.xs),
               if (onStatusChanged == null)
                 Icon(
-                  Icons.favorite_border_rounded,
+                  publicDemo
+                      ? Icons.chevron_right_rounded
+                      : Icons.favorite_border_rounded,
                   color: colors.primary,
                   size: AppSpacing.lg,
                 )

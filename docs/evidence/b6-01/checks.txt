@@ -1,0 +1,69 @@
+21 December 2026. Selected final lines. See README.md for commands.
+
+flutter.bat test --no-pub -r expanded test/education_test.dart test/workspace_access_test.dart test/routing_session_test.dart test/firestore_database_helper_test.dart
+00:12 +37: All tests passed!
+
+flutter.bat analyze --no-pub
+No issues found! (ran in 15.1s)
+
+flutter.bat test --no-pub -r expanded
+00:33 +151: All tests passed!
+
+flutter.bat test --no-pub -r expanded --test-randomize-ordering-seed=12345
+00:38 +151: All tests passed!
+
+flutter.bat test --no-pub -r expanded --test-randomize-ordering-seed=103
+00:34 +151: All tests passed!
+
+flutter.bat test --no-pub -r expanded --dart-define=UPCYCLE_FIREBASE_ENV=demo test/public_demo_test.dart
+00:02 +5: All tests passed!
+
+Local web build
+√ Built .dart_tool\b601\web
+
+Emulator suite b601. Education and contract cases followed by all four group totals.
+✔ v1 admits only the documented occurrence shapes and ordered times (5.5801ms)
+✔ v1 stable retry key separates classes, subjects, types and occurrences (1.0727ms)
+✔ signed-out, unregistered, inactive, self-appointed and revoked educators fail closed (14236.2537ms)
+✔ both enrollment modes recheck the issuer and applicant before writing any membership (2321.234ms)
+✔ class validation, replay, stale revisions, owner-only changes and unused deletion (798.2672ms)
+✔ parallel duplicate and last-use contenders consume exactly two code seats (7317.2384ms)
+✔ recipient binding, seven days, concurrent invitation use and no replay (4124.6877ms)
+✔ both modes reject expired and revoked credentials and foreign revocation (1602.0417ms)
+✔ dual role, multiple classes, removal, blocked rejoin, and cross-class isolation (2046.197ms)
+✔ archived history remains scoped, read-only and closed to new members (1400.2585ms)
+✔ failed attempts count against a per-account window without blocking peers (1119.4372ms)
+✔ Rules deny direct grants, membership, codes, audit, logs, predictions and collection scans (1972.0773ms)
+✔ class cursor pages are stable, bounded and owner scoped (1051.0547ms)
+!  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory.
+ℹ tests 13
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 12
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 57
+ℹ pass 57
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
++  Script exited successfully (code 0)
+
+Chrome suite b601chrome
+Chrome/159.0.8154.59
+Workspace switch #/education/educator/home teaching
+PASS verified Teaching, create, code and learner-bound invitation issued and dismissed
+PASS dual-role dashboards and wrong-role deep-link denial
+PASS mobile invalid entry, invitation join, student detail, denied Teaching and duplicate without code use
+PASS persisted roster, removal, read-only archive and revoked route after fresh sign-in
+PASS loopback Chrome {"auth":24,"firestore":43,"storage":0,"functions":45,"staticSdk":16}
++  Script exited successfully (code 0)

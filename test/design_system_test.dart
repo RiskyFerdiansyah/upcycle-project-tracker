@@ -99,6 +99,7 @@ void main() {
       (theme.textTheme.labelLarge!, 14, 20),
     ]) {
       expect(style.fontSize, size);
+      expect(style.fontFamily, 'Plus Jakarta Sans');
       expect(style.height! * size, closeTo(lineHeight, 0.0001));
     }
   });
@@ -337,6 +338,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Welcome back'), findsOneWidget);
   });
+
+  testWidgets('local font and license ship with the app', (tester) async {
+    final font = await rootBundle.load('assets/fonts/PlusJakartaSans.ttf');
+    expect(font.getUint32(0), 0x00010000);
+    expect(
+      await rootBundle.loadString('assets/fonts/OFL.txt'),
+      contains('SIL OPEN FONT LICENSE Version 1.1'),
+    );
+  });
+
+  testWidgets(
+    'expanded navigation is compact, labelled and keyboard reachable',
+    (tester) async {
+      _setViewport(tester, const Size(1280, 800));
+      var index = 0;
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            bottomNavigationBar: FloatingPillNavigationBar(
+              selectedIndex: index,
+              onDestinationSelected: (i) => index = i,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.widgetWithText(TextButton, 'My Projects');
+      expect(tester.getSize(button).height, inInclusiveRange(48, 52));
+      expect(
+        tester.getCenter(find.byIcon(Icons.folder_open_outlined)).dx,
+        lessThan(tester.getTopLeft(find.text('My Projects')).dx),
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(index, 2);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    },
+  );
 
   testWidgets('floating navigation exposes selection and keyboard controls', (
     tester,

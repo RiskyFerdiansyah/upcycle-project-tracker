@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/destinations.dart';
 import '../../features/auth/application/session_controller.dart';
 import '../../features/auth/domain/session_repository.dart';
+import '../../features/education/application/education_providers.dart';
 import '../../features/projects/application/project_providers.dart';
 import '../../models/project.dart';
 import '../../theme/app_theme.dart';
@@ -79,6 +80,7 @@ class _UserProfileContentState extends ConsumerState<UserProfileContent> {
   Widget build(BuildContext context) {
     final signingOut = ref.watch(authActionsProvider);
     final prototype = ref.watch(prototypeIdentityProvider);
+    final hasSettings = !prototype && ref.watch(isolatedEducationProvider);
     final store = ref.watch(projectStoreProvider);
     return ListenableBuilder(
       listenable: store,
@@ -184,6 +186,16 @@ class _UserProfileContentState extends ConsumerState<UserProfileContent> {
                             trailing: const Icon(Icons.chevron_right_rounded),
                             onTap: _openAccountDetails,
                           ),
+                          if (hasSettings) ...[
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            ListTile(
+                              leading: const Icon(Icons.tune_rounded),
+                              title: const Text('Notifications and privacy'),
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () =>
+                                  context.pushNamed(AppRoute.settings.name),
+                            ),
+                          ],
                           if (prototype) ...[
                             const Divider(height: 1, indent: 16, endIndent: 16),
                             SwitchListTile.adaptive(

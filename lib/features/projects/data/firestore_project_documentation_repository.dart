@@ -22,6 +22,43 @@ final class FirestoreProjectDocumentationRepository {
 
   bool get supportsImages => _media != null;
 
+  /// Project creation and documentation are separate confirmed writes. Always
+  /// use the saved parent revision, including after an interrupted upload.
+  Future<bool> saveEditorCover({
+    required DocumentKey key,
+    required ProjectImage? image,
+    required ProjectDocumentation? previous,
+    required void Function(double) onProgress,
+  }) => _scope.run(() async {
+    final result = await _database.read(key);
+    if (!result.metadata.isServerConfirmed) {
+      throw const DatabaseFailure(DatabaseIssue.unavailable);
+    }
+    final document = result.value;
+    if (document == null) throw const DatabaseFailure(DatabaseIssue.notFound);
+    final project = ProjectRecord.fromDocument(document);
+    if (project.owner.id != _scope.uid ||
+        !project.canEdit ||
+        (previous != null && previous.key != _entryKey(key, 'cover'))) {
+      throw const DatabaseFailure(DatabaseIssue.permissionDenied);
+    }
+    if (image == null) {
+      if (previous == null) {
+        throw const DatabaseFailure(DatabaseIssue.invalidArgument);
+      }
+      return remove(project, previous);
+    }
+    return save(
+      project: project,
+      slot: 'cover',
+      note: '',
+      previous: previous,
+      image: image,
+      clearImage: false,
+      onProgress: onProgress,
+    );
+  });
+
   Future<DatabaseRead<ProjectDocumentation>> readCover(DocumentKey project) =>
       _scope.run(
         () async => (await _database.read(
@@ -51,7 +88,7 @@ final class FirestoreProjectDocumentationRepository {
   /// The marker is permanent so that standalone deletion can never orphan
   /// documentation or an interrupted upload.
   Future<void> _enable(ProjectRecord project) async {
-    if (project.owner.id != _scope.uid || !project.isStandalone) {
+    if (project.owner.id != _scope.uid || !project.canManage) {
       throw const DatabaseFailure(DatabaseIssue.permissionDenied);
     }
     if (project.documentationEnabled) return;
@@ -136,7 +173,7 @@ final class FirestoreProjectDocumentationRepository {
   Future<bool> remove(ProjectRecord project, ProjectDocumentation entry) =>
       _scope.run(() async {
         if (project.owner.id != _scope.uid ||
-            !project.isStandalone ||
+            !project.canManage ||
             entry.key.projectId != project.key.id) {
           throw const DatabaseFailure(DatabaseIssue.permissionDenied);
         }

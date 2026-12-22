@@ -2,9 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/app_configuration.dart';
 import '../../app/destinations.dart';
 import '../../core/database/database_types.dart';
+import '../../features/community/presentation/publication_controls.dart';
+import '../../features/education/application/education_providers.dart';
+import '../../features/education/presentation/assignment_screen.dart'
+    show confirmAssignment;
 import '../../features/projects/application/private_project_providers.dart';
+import '../../features/projects/application/project_documentation_providers.dart';
+import '../../features/projects/domain/project_documentation.dart';
+import '../../features/projects/domain/project_media_store.dart';
 import '../../features/projects/domain/project_record.dart';
 import '../../features/projects/domain/project_repository.dart';
 import '../../features/projects/domain/project_structure.dart';
@@ -177,6 +185,17 @@ class _PrivateProjectDetailsState
   Widget build(BuildContext context) {
     final project = widget.project;
     final failure = _failure;
+    final isolated = !publicDemo && ref.watch(isolatedEducationProvider);
+    final signal = isolated ? ref.watch(educationAccessProvider) : null;
+    final state = signal?.asData?.value != null
+        ? ref.watch(projectLinkProvider(project.key.id)).asData?.value
+        : null;
+    final linked =
+        signal == null ||
+            (signal.hasValue && !signal.isLoading && signal.value == null)
+        ? false
+        : state?.linked;
+    final permission = state?.permission;
     final stale =
         failure == DatabaseIssue.conflict || failure == DatabaseIssue.notFound;
     final theme = Theme.of(context);
@@ -188,7 +207,23 @@ class _PrivateProjectDetailsState
       body: _ProjectBody(
         children: [
           Text(projectTitle(project), style: theme.textTheme.headlineSmall),
-          if (project.isStandaloneDraft) const Text('Private draft'),
+          if (!publicDemo && project.canManage && project.documentationEnabled)
+            PrivateProjectCover(
+              document: (accountId: widget.accountId, project: project.key),
+            ),
+          if (linked == true)
+            const Text(
+              'Linked to an assignment. Your working project stays private.',
+            )
+          else if (project.isStandaloneDraft)
+            const Text('Private draft'),
+          if (project.source case final source?)
+            Text(
+              'Private remake of “${source.title}” by ${source.creatorName} · Version ${source.version}',
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
           ProjectProgressSummary(project: project),
           if (project.description.isNotEmpty)
             Text(project.description, style: theme.textTheme.bodyLarge),
@@ -213,7 +248,7 @@ class _PrivateProjectDetailsState
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('Edit project'),
                 ),
-                if (project.isStandaloneDraft)
+                if (project.isStandaloneDraft && linked == false)
                   OutlinedButton.icon(
                     onPressed: canChange ? _delete : null,
                     icon: const Icon(Icons.delete_outline_rounded),
@@ -256,7 +291,7 @@ class _PrivateProjectDetailsState
                     )
                   : null,
             ),
-          if (project.isStandalone)
+          if (project.canManage)
             FilledButton.tonal(
               onPressed: !canChange
                   ? null
@@ -275,10 +310,53 @@ class _PrivateProjectDetailsState
             const LinearProgressIndicator(
               semanticsLabel: 'Saving project change',
             ),
-          if (project.isStandalone)
+          if (project.canManage && !publicDemo)
             ProjectDocumentationSection(
               project: project,
               accountId: widget.accountId,
+            ),
+          if (!publicDemo && permission != null) ...[
+            Text(
+              'Sharing consent · Submission ${permission.version} · Project revision ${permission.projectRevision}',
+            ),
+            OutlinedButton(
+              onPressed: _busy
+                  ? null
+                  : () => _runMutation(() async {
+                      final yes = await confirmAssignment(
+                        context,
+                        'Withdraw consent?',
+                        'This removes any active Community copy. Protected history stays saved.',
+                        'Confirm withdrawal',
+                      );
+                      if (!yes || !mounted) return;
+                      await ref
+                          .read(educationRepositoryProvider)
+                          .requireValue
+                          .withdrawProjectConsent(project.key.id, permission);
+                      if (mounted) {
+                        ref.invalidate(projectLinkProvider(project.key.id));
+                      }
+                    }),
+              child: const Text('Withdraw sharing consent'),
+            ),
+            if (permission.projectRevision != project.revision)
+              const Text(
+                'This revision differs from the approved version. Sharing is unavailable.',
+              ),
+          ],
+          if (project.isStandalone &&
+              !publicDemo &&
+              (linked == false ||
+                  permission?.projectRevision == project.revision))
+            PublicationControls(
+              key: ValueKey((
+                widget.accountId,
+                project.key.id,
+                project.revision,
+              )),
+              project: project,
+              reload: widget.onReload,
             ),
         ],
       ),
@@ -312,6 +390,14 @@ class _PrivateProjectFormState extends ConsumerState<PrivateProjectForm> {
       widget.project?.structure ?? ProjectStructure.empty;
   late final String _requestId = newProjectRequestId();
   bool _saving = false;
+  bool _choosing = false;
+  bool _removing = false;
+  ProjectImage? _selection;
+  ProjectDocumentation? _original;
+  DocumentKey? _savedKey;
+  double? _progress;
+  String? _pickerMessage;
+  String? _uploadError;
   DatabaseIssue? _failure;
 
   @override
@@ -321,8 +407,53 @@ class _PrivateProjectFormState extends ConsumerState<PrivateProjectForm> {
     super.dispose();
   }
 
+  Future<void> _choose(ProjectDocumentation? current) async {
+    if (_saving || _choosing) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _choosing = true;
+      _pickerMessage = null;
+    });
+    try {
+      final image = await ref.read(pickProjectImageProvider)();
+      if (!mounted) return;
+      setState(() {
+        if (image == null) {
+          _pickerMessage = 'Selection cancelled. Your draft is unchanged.';
+        } else {
+          _original = current;
+          _selection = image;
+          _removing = false;
+        }
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _pickerMessage = error is ProjectMediaFailure
+              ? documentationFailureMessage(error)
+              : 'Could not open that image. Check gallery access or try another photo.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _choosing = false);
+    }
+  }
+
+  void _refreshSaved() {
+    final key = _savedKey;
+    if (key == null) return;
+    final uid = widget.accountId;
+    ref.invalidate(projectCoverProvider((accountId: uid, project: key)));
+    ref.invalidate(privateProjectsProvider(uid));
+    ref.invalidate(privateProjectProvider((uid: uid, id: key.id)));
+  }
+
   Future<void> _save() async {
-    if (_saving || !_formKey.currentState!.validate()) return;
+    if (_saving ||
+        _choosing ||
+        (_savedKey == null && !_formKey.currentState!.validate())) {
+      return;
+    }
     final draft = ProjectDraft(
       title: _title.text,
       description: _description.text,
@@ -335,18 +466,55 @@ class _PrivateProjectFormState extends ConsumerState<PrivateProjectForm> {
     setState(() {
       _saving = true;
       _failure = null;
+      _uploadError = null;
+      _pickerMessage = null;
     });
     try {
       final actions = ref.read(privateProjectActionsProvider);
-      if (project == null) {
-        await actions.create(widget.accountId, draft, _requestId);
-      } else {
-        await actions.update(widget.accountId, project, draft);
+      final changeCover = _selection != null || _removing;
+      if (_savedKey == null) {
+        final DocumentKey key;
+        if (project == null) {
+          final id = await actions.create(widget.accountId, draft, _requestId);
+          key = DocumentKey(DatabaseCollection.projects, id);
+        } else {
+          await actions.update(
+            widget.accountId,
+            project,
+            draft,
+            deferRefresh: changeCover,
+          );
+          key = project.key;
+        }
+        if (!mounted) return;
+        if (changeCover) _savedKey = key;
+      }
+      var cleaned = true;
+      if (_savedKey case final key?) {
+        setState(() => _progress = 0);
+        final repository = await ref.read(
+          projectDocumentationRepositoryProvider(widget.accountId).future,
+        );
+        if (!mounted) return;
+        cleaned = await repository.saveEditorCover(
+          key: key,
+          image: _selection,
+          previous: _original,
+          onProgress: (value) {
+            if (mounted) setState(() => _progress = value);
+          },
+        );
+        if (!mounted) return;
+        _refreshSaved();
       }
       if (!mounted) return;
       _notice(
         context,
-        project == null ? 'Private draft created.' : 'Private draft updated.',
+        !cleaned
+            ? 'Saved. Image cleanup can be retried.'
+            : project == null
+            ? 'Private draft created.'
+            : 'Private draft updated.',
       );
       if (project == null) {
         context.goNamed(AppRoute.projects.name);
@@ -357,10 +525,126 @@ class _PrivateProjectFormState extends ConsumerState<PrivateProjectForm> {
         );
       }
     } on Object catch (error) {
-      if (mounted) setState(() => _failure = _issue(error));
+      if (mounted) {
+        setState(() {
+          if (_savedKey == null) {
+            _failure = _issue(error);
+          } else {
+            _uploadError =
+                error is DatabaseFailure &&
+                    [
+                      DatabaseIssue.alreadyExists,
+                      DatabaseIssue.conflict,
+                      DatabaseIssue.notFound,
+                    ].contains(error.issue)
+                ? 'The cover changed. Open the saved project to check it.'
+                : documentationFailureMessage(error);
+          }
+        });
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _progress = null;
+        });
+      }
     }
+  }
+
+  Widget _coverEditor(bool enabled) {
+    final project = widget.project;
+    final key = project == null
+        ? null
+        : (accountId: widget.accountId, project: project.key);
+    final repository = ref.watch(
+      projectDocumentationRepositoryProvider(widget.accountId),
+    );
+    final cover = key != null && project?.documentationEnabled == true
+        ? ref.watch(projectCoverProvider(key))
+        : null;
+    final saved = cover?.asData?.value;
+    final ready = enabled && !_choosing && _savedKey == null;
+    final busy = repository.isLoading || cover?.isLoading == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.sm,
+      children: [
+        Text(
+          'Private cover image',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        if (_selection case final selected?)
+          ProjectImagePreview(
+            bytes: selected.bytes,
+            label: 'Selected image preview',
+          )
+        else if (_removing)
+          const Text('The saved cover will be removed when you save changes.')
+        else if (saved != null)
+          PrivateProjectCover(document: key!),
+        if (busy)
+          const LinearProgressIndicator(semanticsLabel: 'Checking cover')
+        else if (repository.hasError || cover?.hasError == true)
+          TextButton.icon(
+            onPressed: !ready
+                ? null
+                : () {
+                    ref.invalidate(
+                      projectDocumentationRepositoryProvider(widget.accountId),
+                    );
+                  },
+            icon: const Icon(Icons.refresh),
+            label: const Text('Retry loading cover'),
+          )
+        else if (repository.asData?.value.supportsImages == true) ...[
+          Wrap(
+            spacing: AppSpacing.sm,
+            children: [
+              OutlinedButton.icon(
+                onPressed: ready ? () => _choose(saved) : null,
+                icon: const Icon(Icons.photo_library_outlined),
+                label: Text(
+                  _choosing
+                      ? 'Opening gallery…'
+                      : _selection != null || saved != null
+                      ? 'Replace image'
+                      : 'Choose image',
+                ),
+              ),
+              if (_selection != null || saved != null)
+                TextButton(
+                  onPressed: ready
+                      ? () => setState(() {
+                          _pickerMessage = null;
+                          if (_selection != null) {
+                            _selection = null;
+                          } else {
+                            _original = saved;
+                            _removing = !_removing;
+                          }
+                        })
+                      : null,
+                  child: Text(
+                    _selection != null
+                        ? 'Remove selected image'
+                        : _removing
+                        ? 'Undo removal'
+                        : 'Remove saved image',
+                  ),
+                ),
+            ],
+          ),
+          if (_pickerMessage case final message?)
+            Semantics(liveRegion: true, child: Text(message)),
+          Text(
+            'JPEG or PNG, up to 5 MB and 4096 pixels per side. Saving a photo keeps it private and requires managed project deletion.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ] else
+          const Text('Photo storage is unavailable on this device.'),
+      ],
+    );
   }
 
   @override
@@ -370,7 +654,8 @@ class _PrivateProjectFormState extends ConsumerState<PrivateProjectForm> {
     final stale =
         failure == DatabaseIssue.conflict || failure == DatabaseIssue.notFound;
     final duplicate = failure == DatabaseIssue.alreadyExists;
-    final enabled = !_saving && !stale && !duplicate;
+    final enabled =
+        !_saving && !_choosing && !stale && !duplicate && _savedKey == null;
     final theme = Theme.of(context);
     final basics = Card.outlined(
       margin: EdgeInsets.zero,
@@ -400,6 +685,7 @@ class _PrivateProjectFormState extends ConsumerState<PrivateProjectForm> {
               maxLines: 6,
               validator: ProjectDraft.validateDescription,
             ),
+            if (!publicDemo) _coverEditor(enabled),
           ],
         ),
       ),
@@ -409,75 +695,113 @@ class _PrivateProjectFormState extends ConsumerState<PrivateProjectForm> {
       enabled: enabled,
       onChanged: (structure) => setState(() => _structure = structure),
     );
-    return _ProjectScaffold(
-      title: project == null ? 'New private draft' : 'Edit private draft',
-      body: PageGutter(
-        maxWidth: AppSize.workspaceWidth,
-        child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-          children: [
-            Form(
-              key: _formKey,
-              child: LayoutBuilder(
-                builder: (context, constraints) =>
-                    constraints.maxWidth >= AppBreakpoints.expanded
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: AppSpacing.xl,
-                        children: [
-                          Expanded(flex: 2, child: basics),
-                          Expanded(flex: 3, child: structureEditor),
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: AppSpacing.lg,
-                        children: [basics, structureEditor],
-                      ),
+    return PopScope(
+      canPop: !_saving && !_choosing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && mounted && _uploadError != null) _refreshSaved();
+      },
+      child: _ProjectScaffold(
+        title: project == null ? 'New private draft' : 'Edit private draft',
+        body: PageGutter(
+          maxWidth: AppSize.workspaceWidth,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+            children: [
+              Form(
+                key: _formKey,
+                child: LayoutBuilder(
+                  builder: (context, constraints) =>
+                      constraints.maxWidth >= AppBreakpoints.expanded
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: AppSpacing.xl,
+                          children: [
+                            Expanded(flex: 2, child: basics),
+                            Expanded(flex: 3, child: structureEditor),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: AppSpacing.lg,
+                          children: [basics, structureEditor],
+                        ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-      footer: Material(
-        color: theme.colorScheme.surface,
-        child: SafeArea(
-          top: false,
-          child: PageGutter(
-            maxWidth: AppSize.workspaceWidth,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: AppSpacing.sm,
-                children: [
-                  if (failure != null)
-                    _MutationError(
-                      issue: failure,
-                      onRecover: duplicate
-                          ? () => context.goNamed(AppRoute.projects.name)
-                          : stale
-                          ? widget.onReload
-                          : null,
-                      recoveryLabel: duplicate
-                          ? 'Open My Projects'
-                          : 'Reload and discard edits',
-                    ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton(
-                      onPressed: enabled ? _save : null,
-                      child: Text(
-                        _saving
-                            ? 'Saving draft'
-                            : project == null
-                            ? 'Save private draft'
-                            : 'Save changes',
+        footer: Material(
+          color: theme.colorScheme.surface,
+          child: SafeArea(
+            top: false,
+            child: PageGutter(
+              maxWidth: AppSize.workspaceWidth,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppSpacing.sm,
+                  children: [
+                    if (failure != null)
+                      _MutationError(
+                        issue: failure,
+                        onRecover: duplicate
+                            ? () => context.goNamed(AppRoute.projects.name)
+                            : stale
+                            ? widget.onReload
+                            : null,
+                        recoveryLabel: duplicate
+                            ? 'Open My Projects'
+                            : 'Reload and discard edits',
                       ),
+                    if (_progress != null)
+                      LinearProgressIndicator(
+                        value: _progress,
+                        semanticsLabel: 'Saving private image',
+                      ),
+                    if (_uploadError case final message?)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'Draft saved. Cover change unconfirmed. $message',
+                        ),
+                      ),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: AppSpacing.sm,
+                      children: [
+                        if (_uploadError != null)
+                          TextButton(
+                            onPressed: () {
+                              _refreshSaved();
+                              context.goNamed(
+                                AppRoute.privateProjectDetails.name,
+                                pathParameters: {'projectId': _savedKey!.id},
+                              );
+                            },
+                            child: const Text('Open saved project'),
+                          ),
+                        FilledButton(
+                          onPressed: enabled || _uploadError != null
+                              ? _save
+                              : null,
+                          child: Text(
+                            _saving
+                                ? _progress != null
+                                      ? 'Saving image'
+                                      : 'Saving draft'
+                                : _uploadError != null
+                                ? 'Retry image'
+                                : project == null
+                                ? 'Save private draft'
+                                : 'Save changes',
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

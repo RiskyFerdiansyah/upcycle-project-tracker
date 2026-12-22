@@ -1,0 +1,129 @@
+B5-03 final verification, 20 December 2026. Selected output, isolated synthetic scope.
+analyze
+No issues found! (ran in 101.6s)
+target
+00:26 +53: All tests passed!
+standard
+00:40 +140: All tests passed!
+shuffle12345
+Shuffling test order with --test-randomize-ordering-seed=12345
+00:39 +140: All tests passed!
+shuffle103
+Shuffling test order with --test-randomize-ordering-seed=103
+00:33 +140: All tests passed!
+demo
+00:02 +5: All tests passed!
+build
+√ Built .dart_tool\b503\web
+P5-06 before P5-07, included again below
+ℹ tests 7
+ℹ pass 7
+ℹ fail 0
+Consolidated backend. 12 B5-03 cases, 9 B5-02 cases and 57 legacy scenarios
+✔ ordinary and educator profiles cannot self-grant, queue, decide or read audit (13194.7205ms)
+✔ duplicate reports converge, authors and reporters cannot review their own case (6705.7536ms)
+✔ changed content is excluded from review, old decisions cannot remove new text (1023.8116ms)
+✔ revocation fences decisions and replays, dismissal leaves the work published (815.6835ms)
+✔ publication takedown closes discovery, media, recreate and bypass while retaining history (1040.187ms)
+✔ only active members and exact published versions can interact (1822.6864ms)
+✔ parallel likes, retries, stale reversals and distinct users keep exact totals (9208.7826ms)
+✔ creator follows are account-specific, idempotent, reversible and reject self-follow (3934.7703ms)
+✔ comments validate plain text, suppress duplicates, enforce author and revision (4386.0509ms)
+✔ notifications are recipient-only, deduplicated, retractable and markable as read (451.0043ms)
+✔ only a live aggregate can be read, personal and actor records stay server-only (413.1566ms)
+✔ discussion cursor pages have no overlap and changing versions revokes old data (3388.9706ms)
+ℹ tests 12
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+✔ concurrent recreate converges on one scoped private draft with fresh rows and frozen lineage (11560.6826ms)
+✔ missing, forged, unsigned, inactive and stale remake requests fail closed (1318.9286ms)
+✔ archive and recreate serialize, archived version stays closed (1214.2295ms)
+✔ ten snapshot chunks become 240 independently managed child documents (2235.9424ms)
+✔ save is idempotent across requests and accounts, stale unsave cannot remove a later save (5569.3641ms)
+✔ collection names, revision guards, duplicate memberships and independent removal (5284.5079ms)
+✔ archived references have no cached projection, reject additions and allow unsaving across collections (1811.1403ms)
+✔ Rules guard every nested path, require active owner and enforce bounded lists (1938.2724ms)
+✔ deleting a full 200-item collection retains all bookmarks without dangling membership (1745.7688ms)
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+✔ owner creates, reads and edits a private profile (411.0635ms)
+✔ owner creates and reads a standalone draft with valid server metadata (15.7236ms)
+✔ own missing draft ID reads as absent and foreign missing or existing IDs both deny (58.2955ms)
+✔ owner list is sorted, bounded, pageable and scoped to the owner (55.7832ms)
+✔ owner can query drafts by progress with the same limit and order (17.1226ms)
+✔ owner can edit a draft only with the next revision (66.0081ms)
+✔ owner can delete an eligible standalone draft (78.0595ms)
+✔ signed-out clients cannot read, list, create, update or delete (84.4301ms)
+✔ another account cannot read, create, update, list or delete private profiles (100.9478ms)
+✔ another account cannot read, query, update or delete a foreign draft (79.1233ms)
+✔ project queries require the owner constraint and an explicit valid limit (43.8573ms)
+✔ project creation rejects forged ownership, foreign or unscoped IDs and absent profiles (88.4029ms)
+✔ ownership and protected project fields cannot be changed (165.4257ms)
+✔ profile initialization rejects privileged status, workspace, avatar and unknown fields (167.4487ms)
+✔ profile editing rejects privilege escalation and protected fields (295.1171ms)
+✔ invalid profile schema, required fields and field types deny (198.5415ms)
+✔ invalid project schema, required fields and field types deny (173.3753ms)
+✔ initial and updated timestamps must be authoritative (137.4814ms)
+✔ initial, missing, invalid, stale and skipped revisions deny (187.2285ms)
+✔ client cannot create or transition progress, remake, publishing or managed relationships (640.9037ms)
+✔ client cannot edit or delete ineligible projects established by trusted fixtures (611.4839ms)
+✔ future collections and nested resources remain default-deny in both sessions (740.5746ms)
+✔ owner attaches bounded structure to a legacy draft and persists the full-size order (443.5958ms)
+✔ structured fields validate every item, all identifiers, membership and size limits (455.0283ms)
+✔ checklist counters are authoritative for required steps and each toggle is isolated (307.9821ms)
+✔ completion denies empty, optional-only, incomplete and combined checklist writes (187.5412ms)
+✔ fully checked project requires explicit completion and explicit reopen with preserved checks (392.1629ms)
+✔ structured projects enforce owner scope and serialize concurrent revisions (128.3293ms)
+✔ private documentation enforces owner-only history, revisions and managed deletion (336.2315ms)
+✔ Storage requires a matching ticket and attachment and denies foreign access (1245.2877ms)
+✔ detached media can be cleaned and a retired resumable upload cannot finalize (352.3987ms)
+✔ legacy completed snapshot has safe attribution, ordered tutorial and stripped copies (1673.6553ms)
+✔ no implicit publication, signed-out, foreign and ungranted owners denied (399.1897ms)
+✔ authoritative completion, relationship and public-text checks fail closed (1021.452ms)
+✔ duplicate requests converge, distinct concurrent requests cannot both commit (2261.9878ms)
+✔ reopen racing publication serializes against the same authoritative revision (1005.291ms)
+✔ private edits and photo retirement leave immutable content, archive revokes links, fresh version retains lineage (2616.8735ms)
+✔ stale selections, wrong tickets, undecodable and oversized images cannot publish (1935.5584ms)
+✔ interrupted staging is invisible and the original request can recover (1302.9028ms)
+✔ measured ordinary and maximal multibyte projects, next row, missing rows and exact byte budget (3305.5136ms)
+✔ only authenticated current heads and bounded published queries are readable, all publication writes denied (1495.1519ms)
+✔ all eight indexed orders, combined filters, Unicode prefix and equal-key cursor pages (1454.9427ms)
+✔ protected association alone bars legacy and versioned standalone deletion (423.6177ms)
+✔ parallel delivery of one idempotency key yields a single immutable, readable version (4027.9877ms)
+✔ no ordinary activation without isolated ports, emulator runtime, demo project and protected marker (806.842ms)
+✔ selection tickets survive reconnect, cancel and removal fence retries, progress never supplied (1257.0111ms)
+✔ actual format, 5 MiB and dimension checks, EXIF rotation, matte and metadata removal (483.1944ms)
+✔ ordinary preview bound to image revision, consent, source, active owner and actual required steps (1806.9868ms)
+✔ concurrent publication has one winner, durable operation survives simulated receipt expiry (3971.0723ms)
+✔ archive during byte read revokes response, documentation marker alone cannot republish (1742.6516ms)
+✔ restricted worker rejects clients, respects 24 hours, claims once and fences racing retry (3558.2543ms)
+✔ partial deletion retries only remaining pinned generations (994.3576ms)
+✔ protected history, guard pins, ambiguous paths, replaced generations and committed media are preserved (2419.905ms)
+✔ bounded operator sweep finds expired synthetic operations and remains idempotent (769.3299ms)
+✔ migrates confirmed legacy data on a larger save and preserves authorization, ordering, media references and lifecycle (5277.1011ms)
+✔ new versioned drafts preserve empty checklist denial and support scoped standalone cleanup (369.3169ms)
+✔ a versioned project can enable documentation without opening client structure or progress writes (204.291ms)
+ℹ tests 57
+ℹ pass 57
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
++  Script exited successfully (code 0)
+Chrome runtime
+Chrome/159.0.8154.59
+PASS Home, Explore, Like, Follow, filtered portfolio, post and edit
+Chrome/159.0.8154.59
+PASS persisted counts, follows and denied member review route
+Chrome/159.0.8154.59
+PASS recipient inbox, read marker and comment report
+Chrome/159.0.8154.59
+PASS reviewer decision, protected history and corrected count
+Chrome/159.0.8154.59
+PASS unlike, unfollow and remake from published tutorial
+PASS loopback Chrome {"auth":30,"firestore":72,"storage":0,"functions":99,"staticSdk":20}
++  Script exited successfully (code 0)

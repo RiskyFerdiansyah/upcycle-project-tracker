@@ -1,0 +1,82 @@
+Prompt 35 | 21 December 2026 | Synthetic local checks only
+Selected terminal output. Omitted routine progress, identities, paths and payloads.
+
+python -E -B -m unittest -v ml.test_features ml.test_service
+test_count_occurrences_without_inferring_outcomes (ml.test_features.CoverageTests.test_count_occurrences_without_inferring_outcomes) ... ok
+test_covered_zero_versus_unavailable_and_partial_coverage (ml.test_features.CoverageTests.test_covered_zero_versus_unavailable_and_partial_coverage) ... ok
+test_edges_are_half_open_and_keep_nanoseconds (ml.test_features.CoverageTests.test_edges_are_half_open_and_keep_nanoseconds) ... ok
+test_exact_replay_and_changed_history (ml.test_features.CoverageTests.test_exact_replay_and_changed_history) ... ok
+test_full_limit_and_lookahead_precede_filtering_and_replays (ml.test_features.CoverageTests.test_full_limit_and_lookahead_precede_filtering_and_replays) ... ok
+test_invalid_or_future_windows_rejected (ml.test_features.CoverageTests.test_invalid_or_future_windows_rejected) ... ok
+test_late_writes_cannot_leak_into_prior_window (ml.test_features.CoverageTests.test_late_writes_cannot_leak_into_prior_window) ... ok
+test_malformed_input_never_becomes_a_zero (ml.test_features.CoverageTests.test_malformed_input_never_becomes_a_zero) ... ok
+test_pre_enrollment_source_invalidates_coverage (ml.test_features.CoverageTests.test_pre_enrollment_source_invalidates_coverage) ... ok
+test_scope_isolation_even_outside_window (ml.test_features.CoverageTests.test_scope_isolation_even_outside_window) ... ok
+test_session_is_separate_and_silence_unknown (ml.test_features.CoverageTests.test_session_is_separate_and_silence_unknown) ... ok
+test_exact_reference_order (ml.test_features.PreprocessingTests.test_exact_reference_order) ... ok
+test_exposure_must_be_known_and_positive (ml.test_features.PreprocessingTests.test_exposure_must_be_known_and_positive) ... ok
+test_refuse_bad_shapes_units_missing_nonfinite_and_negative (ml.test_features.PreprocessingTests.test_refuse_bad_shapes_units_missing_nonfinite_and_negative) ... ok
+test_standardization_preserves_order_and_zero (ml.test_features.PreprocessingTests.test_standardization_preserves_order_and_zero) ... ok
+test_contract_version_scope_and_period (ml.test_service.ServiceTests.test_contract_version_scope_and_period) ... ok
+test_counts_and_missingness_must_agree (ml.test_service.ServiceTests.test_counts_and_missingness_must_agree) ... ok
+test_gaps_and_integrity_failures_are_distinct (ml.test_service.ServiceTests.test_gaps_and_integrity_failures_are_distinct) ... ok
+test_service_identity_freshness_and_replay (ml.test_service.ServiceTests.test_service_identity_freshness_and_replay) ... ok
+test_transport_and_body_limits (ml.test_service.ServiceTests.test_transport_and_body_limits) ... ok
+test_zero_or_complete_counts_never_become_model_inputs (ml.test_service.ServiceTests.test_zero_or_complete_counts_never_become_model_inputs) ... ok
+
+----------------------------------------------------------------------
+Ran 21 tests in 0.209s
+
+OK
+
+./tool/b501_local.ps1 -Suite b702
+First run with fresh-process readback, before concurrency correction
+✖ real class occurrence gives incompatible units, concurrent retry preserves one committed record (1274.1913ms)
+ℹ tests 22
+ℹ pass 21
+ℹ fail 1
+  Error: Engagement history unavailable
+
+./tool/b501_local.ps1 -Suite b702
+Final run with the document read-time bound and three concurrent pairs
+!  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory.
+✔ local guard, strict target, server versions and closed observation window (10229.4005ms)
+✔ real class occurrence gives incompatible units, concurrent retry preserves one committed record (8338.584ms)
+✔ missing marker, corrupt occurrence and overflow stay separate from covered zero (2637.7022ms)
+✔ paged private history retains distinct windows, scoped cursor and immutable metadata (6844.8038ms)
+✔ anonymous, learner, foreign owner and dual-role learner cannot run or read checks (1524.9224ms)
+✔ live claims, grants, profile, staff membership, disabled learner and archive gate every access (1609.9514ms)
+✔ Firestore Rules block direct get, list, collection group, create, edit and delete (1861.1722ms)
+✔ bad service key, timeout, misbound or unsafe signed responses write nothing, clean retry succeeds (3671.4617ms)
+✔ source drift and mid-flight educator revocation abort persistence (1065.7108ms)
+✔ fresh backend reads committed history after service shutdown, new job fails closed (3333.9729ms)
+✔ resource publishing, owner edits, byte bounds and removal are isolated and revision checked (1846.7418ms)
+✔ preview, abandoned and invalid transfers count nothing, concurrent confirmations count once (5187.3943ms)
+✔ educator attendance uses own class roster, independent personal results, corrections and closure (2057.7949ms)
+✔ discussion creation, replies, owner withdrawal, staff moderation and archive preserve isolation (1849.0669ms)
+✔ revocation denies staff writes, subsequent reads and pending download confirmations (1014.5025ms)
+✔ quiz drafts and answer keys stay private, invalid keys, foreign edits and stale publication fail (1708.8425ms)
+✔ one resumable attempt, server scoring, concurrent finish and private results persist (8486.8137ms)
+✔ revocation, closure and archive fence unfinished attempts without inventing completion (1504.0538ms)
+P7-01 verified eight persisted dimensions with independent account coverage
+✔ eight v1 dimensions bind to authorized occurrences, persisted reads and retries are idempotent (3083.7596ms)
+P7-01 denied foreign class, educator, removed member and inactive grant, verified missing, malformed and overflow
+✔ no raw ingestion or foreign summaries, missing coverage, malformed and overflow are unavailable (2802.6083ms)
+✔ expired observations, stale class revisions and archived classes cannot generate views (831.5734ms)
+✔ bounded pages, separate class counters and archive preserve authorized history only (2639.8399ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 77792.6781
++  Script exited successfully (code 0)
+
+flutter.bat analyze --no-pub
+No issues found! (ran in 70.4s)
+flutter.bat test --no-pub -r expanded
+00:39 +172: All tests passed!
+flutter.bat test --no-pub -r expanded --dart-define=UPCYCLE_FIREBASE_ENV=demo test/public_demo_test.dart
+00:03 +5: All tests passed!

@@ -1,140 +1,3 @@
-<<<<<<< HEAD
-
-# 🌱 Upcycle Project Tracker
-
-**Create less waste. Make more wonder.**
-
-Upcycle Project Tracker is a Flutter mobile application prototype designed to encourage sustainable living through creative upcycling activities. It provides a platform for users to discover project ideas, follow tutorials, create their own projects and track their progress.
-
-The application aims to promote responsible consumption and production in support of **United Nations Sustainable Development Goal 12 (SDG 12)**.
-
-## ✨ Features
-
-- **Onboarding:** Introduces users to the application's purpose and features.
-- **User Authentication:** Login and registration interfaces with input validation.
-- **Home Dashboard:** Displays project summaries, progress and featured projects.
-- **Community Gallery:** Explore upcycling ideas with search and category filters.
-- **Project Tutorials:** View project descriptions, materials, tools and step-by-step instructions.
-- **Create & Edit Projects:** Add or modify project information.
-- **My Projects:** Organise projects by their progress status:
-  - Not Started
-  - In Progress
-  - Completed
-- **User Profile:** View profile information, project activity and account settings.
-- **Account Management:** View, edit and delete demo account information.
-
-## 🛠️ Technologies Used
-
-| Technology | Purpose |
-|---|---|
-| Flutter | Mobile application development |
-| Dart | Programming language |
-| Material UI | User interface components |
-| Visual Studio Code | Development environment |
-| Git & GitHub | Version control and source code hosting |
-
-## 📱 Application Screens
-
-The application includes the following screens:
-
-1. Splash and Onboarding
-2. Login
-3. Registration
-4. Home Dashboard
-5. Community Gallery
-6. Project Details & Tutorial
-7. Create/Edit Project
-8. My Projects
-9. User Profile
-10. Account Details Management
-
-## 📂 Project Structure
-
-```text
-lib/
-├── data/
-├── models/
-├── screens/
-│   ├── auth/
-│   ├── gallery/
-│   ├── home/
-│   ├── my_projects/
-│   ├── onboarding/
-│   ├── profile/
-│   ├── project/
-│   └── splash/
-├── theme/
-├── widgets/
-└── main.dart
-```
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-Make sure you have installed:
-
-- Flutter SDK
-- Dart SDK
-- Visual Studio Code
-- Android Studio or an Android emulator
-
-### Installation
-
-**1. Clone the repository**
-
-```bash
-git clone https://github.com/RiskyFerdiansyah/upcycle-project-tracker.git
-```
-
-**2. Navigate to the project directory**
-
-```bash
-cd upcycle-project-tracker
-```
-
-**3. Install dependencies**
-
-```bash
-flutter pub get
-```
-
-**4. Run the application**
-
-```bash
-flutter run
-```
-
-## 🔐 Demo Account
-
-Use the following credentials to access the demo application:
-
-| Field | Credentials |
-|---|---|
-| Email | demo@upcycle.app |
-| Password | upcycle123 |
-
-## 📌 Project Scope
-
-This project is developed as a front-end mobile application prototype using Flutter and Dart.
-
-The current prototype uses predefined sample data to demonstrate its interface, navigation and interactions. Database and backend integration are not included in the current implementation.
-
-## 🌍 Sustainable Development Goal
-
-This project supports **SDG 12 – Responsible Consumption and Production** by encouraging users to reuse everyday materials, explore creative alternatives and reduce unnecessary waste through upcycling activities.
-
-## 👨‍💻 Developer
-
-**Risky Ferdiansyah, Vishal Murugan, Hareendra Sri**
-
-Project: Upcycle Project Tracker  
-Course: Programming for Mobile Devices
-
----
-
-*Give everyday materials a second life. Reuse, reimagine and recreate.*
-=======
 # Upcycle Project Tracker & Education
 
 Create · Learn · Share · Grow
@@ -146,6 +9,19 @@ community platform and a Mini LMS with educator-only engagement
 analytics. It aligns with SDG 4 (Quality Education) and SDG 12
 (Responsible Consumption and Production); impact has not yet been
 measured.
+
+## Public demo · Upcycle v0.1.0-beta.1
+
+[Explore the beta](https://upcycle-beta-1.web.app/) and choose **Explore Demo**.
+No account is needed. Browse illustrative tutorials and track sample projects
+on this browser. Anyone using the same browser profile can see those drafts.
+Use no personal or sensitive details. **Profile → Reset Demo Data** clears
+the demo's projects. If storage is unavailable, changes reset on reload.
+
+The standalone `UPCYCLE_FIREBASE_ENV=demo` build uses static Firebase Hosting
+only. It has no cloud sync, uploads, publishing, real accounts or Education.
+See the [release evidence, commands and rollback](docs/BETA_01_DEPLOYMENT.md).
+This extra release checkpoint leaves task counts and product gates unchanged.
 
 ## Project status
 
@@ -161,18 +37,80 @@ Account deletion remains required for release and awaits OPEN-011 and
 trusted cleanup. B4-02 adds private project structure and checklist progress.
 The owner accepted the Phase 4 corrections and 12 manual Android checks.
 Manual Android image upload is deferred and pending. Corrective APK
-runtime, remaining manual checks, hosted Firebase and production
+runtime, remaining manual checks, hosted backend services and production
 deployment remain unverified.
+The [recovery record](docs/REPOSITORY_RECOVERY_EVIDENCE.md) documents
+the restored Phase 4 checkout and fresh verification.
 
-The tracker records **18 of 52 original tasks Verified** and **13 of 29
+The tracker records **34 of 52 original tasks Verified** and **20 of 29
 execution units completed**. Phases 1 and 2 were executed as individual
 tasks. The original 42 post-foundation tasks are grouped into 19 batches. These counts
 track work and review progress. The five product milestones retain
 their acceptance gates. The early Practical 2 checkpoint follows
 `P3-01 → P4-01 → P4-02 → early P4-07`. Full P4-07 remains In Review
 with partial acceptance. Phase 4 is conditionally closed for sequencing.
-B5-01 is Conditionally Ready for local development after owner review
-and remains Not Started. [B5-01 readiness](docs/B5-01_READINESS.md)
+The owner verified B5-01 for synthetic local use on 2026-12-18.
+Only explicitly isolated synthetic accounts can publish. [B5-02](docs/evidence/b5-02/README.md)
+was verified locally on 2026-12-20. Choose **Recreate** on an active tutorial to start
+or reopen your own private copy. Use **Save** and **Organize** to group
+projects, then open **Saved** on Home to manage them.
+
+The owner verified [B5-03](docs/evidence/b5-03/README.md) and closed Phase 5 locally on 2026-12-20. Home offers
+Following and Notifications. Open a tutorial to like, comment, follow,
+view a creator's published projects or report an issue. Review reports
+requires an explicit synthetic reviewer grant. The public demo is unchanged.
+[Lifecycle results and screenshots](docs/B5-01_LIFECYCLE.md) ·
+[Policy choices](docs/B5-01_POLICY.md)
+
+[B6-01](docs/evidence/b6-01/README.md) is **Verified locally**. In the isolated
+suite, use **Switch workspace → Education access** to join a class or
+share a learner reference. Approved synthetic educators use **Teaching**
+to create and manage their own classes. **Learning** opens enrolled
+classes. The public demo has no Education or account access.
+
+[B6-02](docs/evidence/b6-02/README.md) is **Verified locally**. In a synthetic
+class, open **Assignments**. The owning educator saves a draft and publishes
+it to the class. Learners can also use **Tasks** to choose the class, link
+their own private project and preview a copy before submitting. Reopen a
+version from history.
+
+[B6-03](docs/evidence/b6-03/README.md) is **Verified locally**. Open a saved
+version in Teaching to return feedback for revision or release rubric
+scores. For a completed original, approve sharing separately. In Learning,
+open the same version for results and optional consent. Use the private
+project for photos, preview and final confirmation. Withdraw consent
+from that project even after membership ends. Synthetic local use only.
+The [Chrome recipe](docs/evidence/b6-03/README.md#reproduction) uses
+`UPCYCLE_LOCAL_PUBLICATION=true` with the isolated emulator ports
+and the server's local synthetic-account setting. Leave it off in the demo.
+
+[B6-04](docs/evidence/b6-04/README.md) is **Verified locally**. In Teaching or
+Learning, open a class and choose Resources, Attendance, Discussion or
+Quizzes. Students can also open My progress. Only protected synthetic
+accounts use these features. No prediction or real-data collection.
+
+Prompt 34 closed Phase 6 locally. Prompt 35 verified
+[B7-01](docs/evidence/b7-01/README.md) locally. Its [feature contract](docs/P7-01_FEATURE_CONTRACT.md)
+preserves the separate account and class scopes. Run
+`python -B -E -S -m unittest -v ml.test_features` from this checkout.
+The academic candidate cannot use the event counts directly. Operational
+ML remains blocked. No model files or student datasets belong here.
+
+Prompt 36 verified [B7-02](docs/evidence/b7-02/README.md) locally. The isolated
+FastAPI and Firestore checks cover only synthetic unavailable outcomes.
+See the [service contract](docs/P7-03_SERVICE_CONTRACT.md) and evidence
+for local reproduction. No prediction service is exposed by the app.
+
+Prompt 37 verified [B7-03](docs/evidence/b7-03/README.md) locally. Teaching → Analytics
+opens synthetic class and learner observations, coverage and private
+availability checks in the isolated B7-03 suites. [Operational V0.4](docs/B7-03_READINESS.md)
+remains blocked. No hosted analytics or learner classifications.
+
+[B8-01](docs/evidence/b8-01/README.md) is Verified for synthetic local use.
+Prompt 40 verified [B8-02](docs/evidence/b8-02/README.md), closing Phase 8 locally. On the isolated
+suite, open Notifications from Community or Education, or choose
+Notifications and privacy in Profile. Settings control in-app delivery
+and Community preview details. Push and policy-dependent actions stay off.
 
 See the [local closure evidence](docs/06_TASK_TRACKER.md#phase-2-local-foundation-closure)
 and the [execution batch register](docs/06_TASK_TRACKER.md#9-execution-batch-register).
@@ -197,7 +135,7 @@ automatic grades.
 
 | Layer                        | Planned technology                                      |
 |------------------------------|---------------------------------------------------------|
-| Application | Flutter, Dart and Material 3. Local or platform typography first, with locally bundled Plus Jakarta Sans subject to licensing and asset verification. |
+| Application | Flutter, Dart and Material 3. Locally bundled Plus Jakarta Sans with platform fallback. |
 | State and routing | Riverpod for state and dependency injection, GoRouter for authentication-driven declarative navigation |
 | Identity and persistence     | Firebase Authentication, Cloud Firestore                |
 | Media and trusted operations | Cloud Storage, Cloud Functions, Firebase Security Rules |
@@ -219,17 +157,17 @@ engagement label.
 - Git and Flutter SDK compatible with the repository's `pubspec.yaml`.
 - VS Code or Android Studio with Flutter/Dart tooling.
 - A physical Android device is the preferred native verification target.
-  USB debugging, ADB authorization and detection, APK installation, and
-  runtime checks are pending. Android Emulator diagnosis and repair are
-  deferred. Windows desktop tooling is optional.
+  The local Android startup and authentication diagnostics passed, and
+  the owner reported 12 passing manual checks. Corrective APK runtime,
+  manual image upload and the other manual gaps remain open.
 - For the local Firebase suite, use Node.js, Firebase CLI and a Java 21
   runtime. FlutterFire CLI is needed when approved hosted client
   configuration is generated.
 
-The audit used Flutter 3.44.0 stable and Dart 3.12.0. Web and ARM64 debug
-builds passed. The default Android build lacked cached ARMv7 and x86_64
-engine artifacts. Native Android runtime is still unverified. Select
-compatible dependency versions during authorized implementation.
+Use Flutter 3.44.0 stable and Dart 3.12.0 for the accepted local baseline.
+Check the executable version if the SDK directory name differs.
+On the recovery workspace, VS Code imports Gradle with the installed
+Android Studio JDK 21. Confirm remaining diagnostics in VS Code Problems.
 
 ### Local Flutter development
 
@@ -257,16 +195,17 @@ An installed Firebase CLI and Java 21 can be reused. The CLI can download
 the Firestore emulator on first run. A demo project can be started without
 signing in to Firebase.
 
-Run these commands from the repository root. Start the emulators in one
-terminal and run Flutter in a second one.
+From the repository root, install the locked local Functions
+dependencies with `npm.cmd --prefix functions ci --ignore-scripts` if
+needed. Start the emulators in one terminal and run Flutter in a second.
 
 ```sh
-firebase emulators:start --project demo-upcycle --only auth,firestore
+firebase emulators:start --project demo-upcycle --only auth,firestore,storage,functions
 flutter run -d chrome --dart-define=UPCYCLE_FIREBASE_ENV=emulator
 ```
 
-Stop the emulators with Ctrl+C in the first terminal. For a bounded check
-that starts and stops both services, run:
+Stop the emulators with Ctrl+C in the first terminal. For a bounded
+Firestore Rules check that starts and stops its required services, run:
 
 ```sh
 firebase emulators:exec --project demo-upcycle --only auth,firestore "node --test tool/firebase_emulator_smoke.mjs"
@@ -286,7 +225,11 @@ account in the app. Firebase Auth restores the UID, and the app creates
 or reads its private `users/{uid}` document before opening protected
 routes. Use **My Projects** to create a private draft, view its details,
 edit its title and description, or delete an eligible standalone draft.
-The Community Gallery shows separately stored demonstration tutorials.
+Home and Explore read authenticated, active publication cards. The
+separate demo catalog remains available when the gallery is empty.
+Private projects never populate discovery. Explore supports title
+prefixes, category and difficulty, newest first or ascending title.
+A title prefix uses ascending title order.
 Find verification and password recovery messages in the Auth
 emulator output. Use `UPCYCLE_FIREBASE_ENV=prototype` explicitly for an
 in-memory demonstration, then register a disposable demo account.
@@ -309,7 +252,23 @@ and include `functions` in the emulator selection. Its default port is
 `5001`. Use the build define `UPCYCLE_FIREBASE_FUNCTIONS_PORT` for a
 different port.
 
-### Hosted Firebase setup pending approval
+### Reviewing B5-01 locally
+
+The [ordinary-user journey](docs/B5-01_LIFECYCLE.md) covers upload,
+preview, consent, restart, archive and republication with two accounts.
+Production is prohibited. The fixture and ordinary suites use separate
+authorization mechanisms.
+
+Normal builds have no publish action. Empty discovery is expected without
+authorized synthetic publications. The [review guide](docs/B5-01_EVIDENCE.md)
+includes the exact Web build, isolated ports, prerequisites and tests.
+From PowerShell 7, run `./tool/b501_local.ps1 -Suite all` for the local
+Rules, callable and query suites. After the documented Web build, run
+`./tool/b501_local.ps1 -Suite chrome` for real Flutter app screenshots.
+These commands use temporary in-memory emulator data and do not import,
+reset or seed the default suite.
+
+### Hosted Firebase backend setup pending approval
 
 1. Confirm the owner, IAM access, separate development and production
    projects, and their project IDs. Keep `demo-upcycle` for the local suite.
@@ -386,7 +345,8 @@ components during authorized migrations.
 | [Decision log](docs/07_DECISION_LOG.md)                 | Approved decisions and open questions   |
 | [Testing guidelines](docs/08_TESTING_GUIDELINES.md)     | Acceptance and verification standards   |
 | [Agent instructions](AGENTS.md)                         | Codex development workflow              |
-| [Changelog](CHANGELOG.md)                               | Implementation history (to be prepared) |
+| [Changelog](CHANGELOG.md)                               | Implementation history                  |
+| [Original UI/UX reference](documentation/UI_UX_Design_Reference.png) | Historical design reference |
 
 ## Development milestones
 
@@ -438,7 +398,5 @@ This project builds on PMD Practical 1 and targets Practical 2 database
 functionality as an intermediate milestone. The Machine Learning
 academic demonstration remains separate until application integration is
 validated. The product owner approves scope changes and task completion.
-License, contributor details, release status and deployment links remain
-to be confirmed; no license or production availability is implied by
-this draft.
->>>>>>> audit/p1-02-baseline
+License, contributor details and production availability remain to be
+confirmed. The public demonstration is a separate release.

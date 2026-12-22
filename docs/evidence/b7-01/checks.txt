@@ -1,0 +1,59 @@
+Prompt 34 | 21 December 2026 | Synthetic local checks only
+Selected output. No identity, event payload, token, fitted statistic or student row retained.
+
+python -B -E -S -m unittest -v ml.test_features
+test_count_occurrences_without_inferring_outcomes (ml.test_features.CoverageTests.test_count_occurrences_without_inferring_outcomes) ... ok
+test_covered_zero_versus_unavailable_and_partial_coverage (ml.test_features.CoverageTests.test_covered_zero_versus_unavailable_and_partial_coverage) ... ok
+test_edges_are_half_open_and_keep_nanoseconds (ml.test_features.CoverageTests.test_edges_are_half_open_and_keep_nanoseconds) ... ok
+test_exact_replay_and_changed_history (ml.test_features.CoverageTests.test_exact_replay_and_changed_history) ... ok
+test_full_limit_and_lookahead_precede_filtering_and_replays (ml.test_features.CoverageTests.test_full_limit_and_lookahead_precede_filtering_and_replays) ... ok
+test_invalid_or_future_windows_rejected (ml.test_features.CoverageTests.test_invalid_or_future_windows_rejected) ... ok
+test_late_writes_cannot_leak_into_prior_window (ml.test_features.CoverageTests.test_late_writes_cannot_leak_into_prior_window) ... ok
+test_malformed_input_never_becomes_a_zero (ml.test_features.CoverageTests.test_malformed_input_never_becomes_a_zero) ... ok
+test_pre_enrollment_source_invalidates_coverage (ml.test_features.CoverageTests.test_pre_enrollment_source_invalidates_coverage) ... ok
+test_scope_isolation_even_outside_window (ml.test_features.CoverageTests.test_scope_isolation_even_outside_window) ... ok
+test_session_is_separate_and_silence_unknown (ml.test_features.CoverageTests.test_session_is_separate_and_silence_unknown) ... ok
+test_exact_reference_order (ml.test_features.PreprocessingTests.test_exact_reference_order) ... ok
+test_exposure_must_be_known_and_positive (ml.test_features.PreprocessingTests.test_exposure_must_be_known_and_positive) ... ok
+test_refuse_bad_shapes_units_missing_nonfinite_and_negative (ml.test_features.PreprocessingTests.test_refuse_bad_shapes_units_missing_nonfinite_and_negative) ... ok
+test_standardization_preserves_order_and_zero (ml.test_features.PreprocessingTests.test_standardization_preserves_order_and_zero) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.014s
+
+OK
+
+python -E -s -B -m ml.check_reference "<academic-bundle-directory>"
+moodle.app2.standard.v1 | 5 hashes match | 8 ordered columns | ANN shape 8 to 3
+Saved sklearn 1.6.1 | local 1.9.0 | 10 synthetic probes x 8 | max absolute difference 0 | tolerance 1e-12
+Arithmetic only. No source-unit parity, training-split verification or model validation.
+
+./tool/b501_local.ps1 -Suite b701
+!  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory.
+✔ resource publishing, owner edits, byte bounds and removal are isolated and revision checked (9440.7903ms)
+✔ preview, abandoned and invalid transfers count nothing, concurrent confirmations count once (4868.3939ms)
+✔ educator attendance uses own class roster, independent personal results, corrections and closure (1996.8349ms)
+✔ discussion creation, replies, owner withdrawal, staff moderation and archive preserve isolation (1748.4791ms)
+✔ revocation denies staff writes, subsequent reads and pending download confirmations (949.5647ms)
+✔ quiz drafts and answer keys stay private, invalid keys, foreign edits and stale publication fail (1498.6059ms)
+✔ one resumable attempt, server scoring, concurrent finish and private results persist (9147.835ms)
+✔ revocation, closure and archive fence unfinished attempts without inventing completion (1463.1041ms)
+P7-01 verified eight persisted dimensions with independent account coverage
+✔ eight v1 dimensions bind to authorized occurrences, persisted reads and retries are idempotent (3052.4298ms)
+P7-01 denied foreign class, educator, removed member and inactive grant, verified missing, malformed and overflow
+✔ no raw ingestion or foreign summaries, missing coverage, malformed and overflow are unavailable (2708.2638ms)
+✔ expired observations, stale class revisions and archived classes cannot generate views (753.3314ms)
+✔ bounded pages, separate class counters and archive preserve authorized history only (2587.1568ms)
+ℹ tests 12
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
++  Script exited successfully (code 0)
+
+flutter.bat analyze --no-pub
+No issues found! (ran in 11.9s)
+flutter.bat test --no-pub -r expanded
+00:34 +172: All tests passed!
+flutter.bat test --no-pub -r expanded --dart-define=UPCYCLE_FIREBASE_ENV=demo test/public_demo_test.dart
+00:02 +5: All tests passed!

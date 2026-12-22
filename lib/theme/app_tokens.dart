@@ -43,6 +43,7 @@ abstract final class AppSize {
   static const double icon = 24;
   static const double statusIcon = 32;
   static const double navigationWidth = 620;
+  static const double expandedNavigationWidth = 780;
   static const double formWidth = 480;
   static const double listWidth = 680;
   static const double workspaceWidth = 1080;
