@@ -132,22 +132,6 @@ The approved direction is incremental feature-first organization with
 presentation, domain and data boundaries. Preserve reusable prototype
 components during authorized migrations.
 
-## Documentation
-
-| Document                                                | Purpose                                 |
-|---------------------------------------------------------|-----------------------------------------|
-| [Product requirements](docs/01_PRODUCT_REQUIREMENTS.md) | Scope, requirements and business rules  |
-| [System architecture](docs/02_SYSTEM_ARCHITECTURE.md)   | Technical boundaries and integration    |
-| [UI/UX guidelines](docs/03_UI_UX_GUIDELINES.md)         | Unified design system                   |
-| [Database design](docs/04_DATABASE_DESIGN.md)           | Schema, queries and access rules        |
-| [Development roadmap](docs/05_DEVELOPMENT_ROADMAP.md)   | Phases and milestone gates              |
-| [Task tracker](docs/06_TASK_TRACKER.md)                 | Task status, dependencies and evidence  |
-| [Decision log](docs/07_DECISION_LOG.md)                 | Approved decisions and open questions   |
-| [Testing guidelines](docs/08_TESTING_GUIDELINES.md)     | Acceptance and verification standards   |
-| [Agent instructions](AGENTS.md)                         | Codex development workflow              |
-| [Changelog](CHANGELOG.md)                               | Implementation history                  |
-| [Original UI/UX reference](documentation/UI_UX_Design_Reference.png) | Historical design reference |
-
 ## Development milestones
 
 | Target                     | Scope                                                                                                       |
